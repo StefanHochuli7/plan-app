@@ -13,6 +13,8 @@ Signiert und gestartet wurde sie noch nicht.
 2. Beim ersten signierten Build legt Xcode die Bundle-ID `ch.stefanhochuli.plan` und den iCloud-Container `iCloud.ch.stefanhochuli.plan` im Entwicklerkonto an.
 3. Ziel Mac oder iPhone wählen und starten.
 
+Als richtige Mac-App installieren (nach ~/Applications): `./app-bauen.sh`
+
 Im Terminal ohne Signierung prüfen:
 `xcodebuild -project Plan.xcodeproj -scheme Plan -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO build`
 

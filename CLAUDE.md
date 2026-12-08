@@ -19,3 +19,7 @@ Es gelten die Arbeitsregeln aus `~/App/TimeT/CLAUDE.md`, besonders: kein Homebre
 ## Daten der Web-Version
 - Die Web-Version ist das Artifact «Plan» auf claude.ai. Die Daten liegen in dessen Datenbank im Dokument `coach/state`.
 - Claude kann sie mit den Artifact-Datenbankwerkzeugen lesen und als `*.plan-export.json` ablegen. In der App werden sie mit «Daten aus Plan (Web) übernehmen …» importiert (gleiche IDs werden übersprungen).
+
+## Mac-App installieren
+- `./app-bauen.sh` baut Release (signiert, Apple Development, Team D626G9UN84) und legt `Plan.app` nach `~/Applications`. Am 8.12.2026 geprüft: startet, iCloud-Berechtigungen sind in der Signatur.
+- Achtung Namensgleichheit: Die Web-Version ist als `~/Applications/Claude Apps/Plan.app` installiert. Die native App ist `~/Applications/Plan.app`.
