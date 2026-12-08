@@ -459,9 +459,8 @@ struct ZoomCircle: View {
                     .foregroundStyle(light ? Theme.lightInk : Theme.ink)
                     .padding(.horizontal, 12).padding(.vertical, 6)
                     .frame(width: c.w)
-                    .background(Capsule().fill((light ? Color.white : Theme.paper).opacity(light ? 0.14 : 0.7)))
-                    .overlay(Capsule().strokeBorder(.white.opacity(light ? 0.12 : 0.4), lineWidth: 0.5))
                     .fixedSize(horizontal: false, vertical: true)
+                    .appleGlass(light: light)
                 }
                 .buttonStyle(.plain)
                 .position(c.p)
@@ -476,6 +475,7 @@ struct ZoomCircle: View {
                 .padding(8)
             }
             .buttonStyle(.plain)
+            .keyboardShortcut(.escape, modifiers: [])
             .position(mid)
             .accessibilityLabel("Zurück zum ganzen Kreis")
         }
@@ -636,6 +636,19 @@ struct CirclePane: View {
                 RingList(items: items, only: filterRing, highlighted: highlighted, select: select)
             }
             .frame(width: 340)
+        }
+    }
+}
+
+extension View {
+    /// Apple's own Liquid Glass (iOS 26 / macOS 26), interactive like system buttons;
+    /// on older systems a quiet capsule.
+    @ViewBuilder func appleGlass(light: Bool) -> some View {
+        if #available(iOS 26, macOS 26, *) {
+            self.glassEffect(.regular.interactive(), in: .capsule)
+                .environment(\.colorScheme, light ? .dark : .light) // the same glass on every chip of a ring
+        } else {
+            self.background(Capsule().fill((light ? Color.white : Theme.paper).opacity(light ? 0.14 : 0.7)))
         }
     }
 }

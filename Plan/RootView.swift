@@ -259,9 +259,20 @@ struct RunningTimer: View {
                         .accessibilityLabel("Stoppuhr anhalten")
                 }
                 .padding(.horizontal, 16).padding(.vertical, 10)
-                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .timerBackground()
                 .padding(.horizontal, 16).padding(.bottom, 8)
             }
+        }
+    }
+}
+
+extension View {
+    /// Liquid Glass like Apple's mini player (iOS 26 / macOS 26), material before.
+    @ViewBuilder func timerBackground() -> some View {
+        if #available(iOS 26, macOS 26, *) {
+            self.glassEffect(.regular, in: .capsule)
+        } else {
+            self.background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
     }
 }
