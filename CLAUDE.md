@@ -14,3 +14,8 @@ Es gelten die Arbeitsregeln aus `~/App/TimeT/CLAUDE.md`, besonders: kein Homebre
 ## Stand 8.12.2026
 - Build Mac und iPhone-Simulator ohne Signierung: erfolgreich, keine Compiler-Warnungen.
 - Signierter Build, Start und iCloud-Abgleich: noch nicht geprüft.
+- App-Icon: vier flache Ringe (Tinte, Beere, Glut, Sonne) auf Papier. Erzeugt mit `swift tools/make-icon.swift` (CoreGraphics, keine Fremdwerkzeuge).
+
+## Daten der Web-Version
+- Die Web-Version ist das Artifact «Plan» auf claude.ai. Die Daten liegen in dessen Datenbank im Dokument `coach/state`.
+- Claude kann sie mit den Artifact-Datenbankwerkzeugen lesen und als `*.plan-export.json` ablegen. In der App werden sie mit «Daten aus Plan (Web) übernehmen …» importiert (gleiche IDs werden übersprungen).

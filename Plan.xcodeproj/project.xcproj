@@ -20,8 +20,7 @@
         { "path": "Config/Plan-iOS.entitlements" },
         { "path": "Config/Plan-macOS.entitlements" },
       ],
-    },
-    {
+    }, {
       "kind": "group",
       "name": "Products",
       "children": [
@@ -41,6 +40,7 @@
         "resources",
       ],
       "build-settings": {
+        "ASSETCATALOG_COMPILER_APPICON_NAME": "AppIcon",
         "CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]": "Config/Plan-iOS.entitlements",
         "CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]": "Config/Plan-iOS.entitlements",
         "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": "Config/Plan-macOS.entitlements",
@@ -131,8 +131,8 @@
     "GCC_WARN_UNUSED_FUNCTION": "YES",
     "GCC_WARN_UNUSED_VARIABLE": "YES",
     "IPHONEOS_DEPLOYMENT_TARGET": "17.0",
-    "MACOSX_DEPLOYMENT_TARGET": "14.0",
     "LOCALIZATION_PREFERS_STRING_CATALOGS": "YES",
+    "MACOSX_DEPLOYMENT_TARGET": "14.0",
     "MTL_ENABLE_DEBUG_INFO[config=Debug]": "INCLUDE_SOURCE",
     "MTL_ENABLE_DEBUG_INFO[config=Release]": "NO",
     "MTL_FAST_MATH": "YES",
