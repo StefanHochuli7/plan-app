@@ -23,3 +23,8 @@ Es gelten die Arbeitsregeln aus `~/App/TimeT/CLAUDE.md`, besonders: kein Homebre
 ## Mac-App installieren
 - `./app-bauen.sh` baut Release (signiert, Apple Development, Team D626G9UN84) und legt `Plan.app` nach `~/Applications`. Am 8.12.2026 geprüft: startet, iCloud-Berechtigungen sind in der Signatur.
 - Achtung Namensgleichheit: Die Web-Version ist als `~/Applications/Claude Apps/Plan.app` installiert. Die native App ist `~/Applications/Plan.app`.
+
+## Fallstricke (nicht erneut herausfinden)
+1. Eine Mac-App, die Claude aus seiner Shell startet (`open`, auch `osascript ... to quit`, wenn die App nicht läuft), darf cloudd nicht erreichen. Log: `launchd: denied lookup: name = com.apple.cloudd ... Sandbox restriction`, danach CKError 6. Stefan startet die App selbst (Dock/Finder), dann geht es.
+2. `log` ist in zsh ein eingebauter Befehl. Für Systemlogs `/usr/bin/log show` schreiben.
+3. Kurz nach dem Anlegen des iCloud-Containers meldete CloudKit «Bad Container (5/1014): Couldn't get container configuration from the server» (8.12.2026, 19:23 und 19:27).

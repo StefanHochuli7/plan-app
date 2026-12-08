@@ -14,8 +14,10 @@ xcodebuild -project Plan.xcodeproj -scheme Plan -configuration Release \
 
 echo "2/2 Nach $ZIEL kopieren ..."
 mkdir -p "$ZIEL"
-osascript -e 'tell application id "ch.stefanhochuli.plan" to quit' 2>/dev/null || true
+# Laufende App beenden. Wichtig: "if ... is running", sonst startet AppleScript die App.
+osascript -e 'if application id "ch.stefanhochuli.plan" is running then tell application id "ch.stefanhochuli.plan" to quit' 2>/dev/null || true
 rm -rf "$ZIEL/Plan.app"
 ditto "$BUILD/Build/Products/Release/Plan.app" "$ZIEL/Plan.app"
 codesign --verify --deep --strict "$ZIEL/Plan.app"
 echo "Fertig: $ZIEL/Plan.app"
+# Die App nicht aus diesem Skript starten: Aus einer Claude-Shell gestartet, verweigert die Sandbox den Zugriff auf iCloud (cloudd).
