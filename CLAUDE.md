@@ -25,6 +25,8 @@ Es gelten die Arbeitsregeln aus `~/App/TimeT/CLAUDE.md`, besonders: kein Homebre
 - Achtung Namensgleichheit: Die Web-Version ist als `~/Applications/Claude Apps/Plan.app` installiert. Die native App ist `~/Applications/Plan.app`.
 
 ## Fallstricke (nicht erneut herausfinden)
-1. Eine Mac-App, die Claude aus seiner Shell startet (`open`, auch `osascript ... to quit`, wenn die App nicht läuft), darf cloudd nicht erreichen. Log: `launchd: denied lookup: name = com.apple.cloudd ... Sandbox restriction`, danach CKError 6. Stefan startet die App selbst (Dock/Finder), dann geht es.
+1. (Nur mit App Sandbox) Eine Mac-App, die Claude aus seiner Shell startet (`open`, auch `osascript ... to quit`, wenn die App nicht läuft), darf cloudd nicht erreichen. Log: `launchd: denied lookup: name = com.apple.cloudd ... Sandbox restriction`, danach CKError 6. Stefan startet die App selbst (Dock/Finder), dann geht es.
 2. `log` ist in zsh ein eingebauter Befehl. Für Systemlogs `/usr/bin/log show` schreiben.
+4. Mac-App ohne App Sandbox: Mit Sandbox verweigerte macOS 27 der App den Zugang zu cloudd («denied lookup ... Sandbox restriction»), auch wenn Stefan sie selbst startete. Nur aus Xcode gestartet ging es. Ohne Sandbox läuft CloudKit (8.12.2026 geprüft). Die Daten liegen dann in ~/Library/Application Support statt im Container.
+5. Beide Apps fest auf CloudKit-Umgebung Development (`com.apple.developer.icloud-container-environment`), sonst landet ein Release-Build in Production und sieht die Daten des iPhones nicht. Das Log-Etikett «:Production» bei CKSchedulerActivity täuscht; massgeblich ist «environment=Sandbox».
 3. Kurz nach dem Anlegen des iCloud-Containers meldete CloudKit «Bad Container (5/1014): Couldn't get container configuration from the server» (8.12.2026, 19:23 und 19:27).
