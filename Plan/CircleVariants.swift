@@ -563,7 +563,12 @@ struct CirclePane: View {
         TimelineView(.periodic(from: .now, by: 60)) { tl in
             let items = radarItems(tasks: tasks, appts: appts, area: area, now: tl.date)
             Group {
-                if wide { wideLayout(items) } else { narrowLayout(items) }
+                switch style {
+                case "H": HorizonView(items: items, select: select)
+                case "D": DialView(items: items, select: select)
+                case "L": LensView(items: items, select: select)
+                default: if wide { wideLayout(items) } else { narrowLayout(items) }
+                }
             }
         }
         .safeAreaInset(edge: .bottom) { RunningTimer(select: select) }

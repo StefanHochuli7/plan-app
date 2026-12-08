@@ -4,3 +4,4 @@ DerivedData/
 build/
 # never commit personal data exports
 *.plan-export.json
+docs/screens/*.mov
