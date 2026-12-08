@@ -23,7 +23,7 @@ shot() { name="$1"; shift
   xcrun simctl launch --terminate-running-process "$S" ch.stefanhochuli.plan -noCloud YES -area privat "$@" >/dev/null
   sleep 4; xcrun simctl io "$S" screenshot "docs/screens/$name.png" >/dev/null 2>&1; echo "docs/screens/$name.png"; }
 shot iphone-kreis -pane kreis
-shot iphone-kreis-zoom-heute -pane kreis -zoomRing 1
-shot iphone-kreis-zoom-spaeter -pane kreis -zoomRing 3
+shot iphone-kreis-lupe -pane kreis -demoLens YES
+shot iphone-kreis-ziehen -pane kreis -demoDrag 0 -demoDragTo 2
 shot iphone-aufgaben -pane aufgaben
 shot iphone-heute -pane heute

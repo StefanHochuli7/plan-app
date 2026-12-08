@@ -113,8 +113,8 @@ struct RootView: View {
                 .tag(p.rawValue)
             }
         }
-        .sheet(item: $selection) { _ in
-            detail
+        .sheet(item: $selection) { sel in
+            detailView(sel)
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
         }
@@ -133,8 +133,11 @@ struct RootView: View {
         }
     }
 
-    @ViewBuilder private var detail: some View {
-        switch selection {
+    private var detail: some View { detailView(selection) }
+
+    /// The sheet gets its item directly, so it never shows an empty state while opening.
+    @ViewBuilder private func detailView(_ sel: Selection?) -> some View {
+        switch sel {
         case .task(let uid): TaskDetailView(uid: uid, close: { selection = nil })
         case .appointment(let uid): AppointmentDetailView(uid: uid, close: { selection = nil })
         case nil: ContentUnavailableView("Nichts ausgewählt", systemImage: "circle.dashed")
