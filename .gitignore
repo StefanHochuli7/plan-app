@@ -1,0 +1,7 @@
+*.xcodeproj/
+xcuserdata/
+DerivedData/
+.DS_Store
+build/
+# never commit personal data exports
+*.plan-export.json
