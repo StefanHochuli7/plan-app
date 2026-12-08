@@ -3,15 +3,21 @@
 SwiftUI-App (iOS 17 / macOS 14) mit SwiftData. Die Daten liegen in Stefans privater iCloud-Datenbank
 (CloudKit-Container `iCloud.ch.stefanhochuli.plan`) und gleichen sich zwischen iPhone und Mac ab.
 
-**Stand:** Code geschrieben, aber noch nie gebaut oder getestet. Er muss auf dem Mac mit Xcode kompiliert werden.
+**Stand (8.12.2026):** Xcode-Projekt `Plan.xcodeproj` angelegt (ohne XcodeGen, Format wie TimeT).
+Mit Xcode 27.2 baut die App für Mac und iPhone-Simulator ohne Fehler (ohne Signierung geprüft).
+Signiert und gestartet wurde sie noch nicht.
 
 ## Bauen (auf dem Mac)
 
-1. XcodeGen installieren: `brew install xcodegen`
-2. Im Ordner dieses Repos: `xcodegen generate` (erzeugt `Plan.xcodeproj` aus `project.yml`)
-3. `Plan.xcodeproj` in Xcode öffnen, Target **Plan** › *Signing & Capabilities* › Team wählen (bezahltes Apple-Developer-Konto).
-4. Unter *iCloud* prüfen, dass CloudKit und der Container `iCloud.ch.stefanhochuli.plan` aktiv sind (Xcode legt ihn beim ersten Mal an).
-5. Ziel *My Mac* oder das iPhone wählen und starten.
+1. `Plan.xcodeproj` in Xcode öffnen. Team D626G9UN84 und Signierung «Automatic» sind eingetragen.
+2. Beim ersten signierten Build legt Xcode die Bundle-ID `ch.stefanhochuli.plan` und den iCloud-Container `iCloud.ch.stefanhochuli.plan` im Entwicklerkonto an.
+3. Ziel Mac oder iPhone wählen und starten.
+
+Im Terminal ohne Signierung prüfen:
+`xcodebuild -project Plan.xcodeproj -scheme Plan -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO build`
+
+Einstellungen liegen in `Config/`: `Info.plist` (Hintergrund-Push für iCloud) und je eine Entitlements-Datei für iOS und macOS.
+Die Projektdatei bindet den Ordner `Plan` als Ganzes ein. Neue Dateien dort gehören automatisch zur App.
 
 ## Daten aus der Web-Version übernehmen
 

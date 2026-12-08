@@ -1,0 +1,16 @@
+# Plan – Hinweise für Claude
+
+Native App für iPhone und Mac (SwiftUI, SwiftData, iCloud/CloudKit). Auftraggeber: Stefan. Sprache: **Deutsch**.
+Es gelten die Arbeitsregeln aus `~/App/TimeT/CLAUDE.md`, besonders: kein Homebrew, kein XcodeGen; nur Geprüftes behaupten.
+
+## Fest
+- Lokale Kopie: `~/App/plan-app`. Repo: `github.com/StefanHochuli7/plan-app`, Branch `main`.
+- Git-Zugang nur über GitHub Desktop (im Terminal keine Anmeldung).
+- Ziel: iOS 17+ und macOS 14+, ein Multiplattform-Target `Plan`, iPhone und iPad.
+- Bundle-ID `ch.stefanhochuli.plan`, iCloud-Container `iCloud.ch.stefanhochuli.plan`, Team `D626G9UN84`.
+- Projektdatei `Plan.xcodeproj/project.xcproj` (Textformat von Xcode 27.2), von Hand angelegt nach Vorlage TimeT.
+- Bauen und prüfen macht Claude im Terminal mit `xcodebuild`. Stefan testet.
+
+## Stand 8.12.2026
+- Build Mac und iPhone-Simulator ohne Signierung: erfolgreich, keine Compiler-Warnungen.
+- Signierter Build, Start und iCloud-Abgleich: noch nicht geprüft.
