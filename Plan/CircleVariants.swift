@@ -617,7 +617,9 @@ struct CirclePane: View {
             .listRowSeparator(.hidden)
             RingList(items: items, only: filterRing, highlighted: highlighted, select: select)
         }
+        #if os(iOS)
         .listSectionSpacing(.compact)
+        #endif
         .contentMargins(.top, 4, for: .scrollContent)
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
