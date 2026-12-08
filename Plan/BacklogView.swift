@@ -1,9 +1,9 @@
 import SwiftUI
 import SwiftData
 
-/// The list that replaces Todoist: search, labels, prio, sort, saved views,
-/// two folding groups "Auf dem Radar" and "Irgendwann".
-struct BacklogView: View {
+/// The task list that replaces Todoist: a native list with search, filter menu,
+/// swipe actions and the two sections "Auf dem Radar" and "Irgendwann".
+struct TaskListView: View {
     @Environment(\.modelContext) private var ctx
     @Query private var tasks: [PlanTask]
     @Query private var views: [SavedView]
@@ -14,16 +14,15 @@ struct BacklogView: View {
     @AppStorage("bl.prio") private var prio = 0
     @AppStorage("bl.sort") private var sort = "prio"
     @AppStorage("bl.labels") private var labelsRaw = ""
-    @AppStorage("bl.radarOpen") private var radarOpen = true
-    @AppStorage("bl.laterOpen") private var laterOpen = false
     @State private var naming = false
     @State private var viewName = ""
 
-    static let sorts = [("prio", "Prio"), ("datum", "Datum"), ("neu", "Neueste"), ("az", "A–Z")]
+    static let sorts = [("prio", "Priorität"), ("datum", "Datum"), ("neu", "Neueste zuerst"), ("az", "Titel")]
 
     var chosen: [String] { labelsRaw.split(separator: "\u{1F}").map(String.init) }
     var open: [PlanTask] { tasks.filter { $0.area == area && !$0.done } }
     var allLabels: [String] { Array(Set(open.flatMap(\.labels))).sorted { $0.localizedCompare($1) == .orderedAscending } }
+    var filtering: Bool { prio != 0 || !chosen.isEmpty }
 
     var filtered: [PlanTask] {
         let q = query.trimmingCharacters(in: .whitespaces).lowercased()
@@ -49,56 +48,91 @@ struct BacklogView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Eyebrow("Aufgaben")
-            TextField("Suchen", text: $query)
-                .textFieldStyle(.plain).font(Theme.small())
-                .padding(.horizontal, 10).padding(.vertical, 6)
-                .background(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.hair))
-            HStack(spacing: 8) {
-                Picker("Prio", selection: $prio) {
-                    Text("Alle Prios").tag(0)
-                    ForEach(1...4, id: \.self) { Text("P\($0)").tag($0) }
+        let list = filtered
+        let radar = list.filter { $0.inCircle || $0.repeatRule != nil }
+        let later = list.filter { !$0.inCircle && $0.repeatRule == nil }
+        List {
+            if filtering {
+                Section {
+                    HStack {
+                        Label(filterText, systemImage: "line.3.horizontal.decrease.circle.fill")
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Zurücksetzen") { prio = 0; labelsRaw = "" }
+                    }
+                    .font(.subheadline)
                 }
-                Picker("Sortieren", selection: $sort) {
-                    ForEach(Self.sorts, id: \.0) { Text($0.1).tag($0.0) }
-                }
-                Spacer()
-                viewsMenu
             }
-            .labelsHidden().font(Theme.small()).pickerStyle(.menu)
+            Section {
+                ForEach(radar) { TaskRow(task: $0, select: select) }
+            } header: {
+                Label("Auf dem Radar", systemImage: "circle.circle")
+            }
+            Section {
+                ForEach(later) { TaskRow(task: $0, select: select) }
+            } header: {
+                Label("Irgendwann", systemImage: "tray")
+            }
+        }
+        .overlay {
+            if list.isEmpty {
+                if query.isEmpty { ContentUnavailableView("Keine Aufgaben", systemImage: "checklist", description: Text("Mit + legst du eine neue an.")) }
+                else { ContentUnavailableView.search(text: query) }
+            }
+        }
+        .searchable(text: $query, prompt: "Aufgaben durchsuchen")
+        .navigationTitle("Aufgaben")
+        .toolbar {
+            ToolbarItem(placement: .automatic) { filterMenu }
+        }
+        .alert("Ansicht speichern", isPresented: $naming) {
+            TextField("Name", text: $viewName)
+            Button("Abbrechen", role: .cancel) { viewName = "" }
+            Button("Sichern", action: saveView)
+        } message: { Text("Speichert Priorität, Labels und Sortierung.") }
+    }
+
+    private var filterText: String {
+        var p: [String] = []
+        if prio != 0 { p.append("Priorität \(prio)") }
+        p += chosen.map { "@" + $0 }
+        return p.joined(separator: ", ")
+    }
+
+    private var filterMenu: some View {
+        Menu {
+            Picker("Sortieren nach", selection: $sort) {
+                ForEach(Self.sorts, id: \.0) { Text($0.1).tag($0.0) }
+            }
+            Picker("Priorität", selection: $prio) {
+                Text("Alle Prioritäten").tag(0)
+                ForEach(1...4, id: \.self) { Text("Priorität \($0)").tag($0) }
+            }
             if !allLabels.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
-                        ForEach(allLabels, id: \.self) { l in
-                            Pill(text: "@" + l, active: chosen.contains(l), tint: Theme.area(area))
-                                .onTapGesture { toggleLabel(l) }
-                        }
+                Menu("Labels") {
+                    ForEach(allLabels, id: \.self) { l in
+                        Toggle("@" + l, isOn: Binding(get: { chosen.contains(l) }, set: { _ in toggleLabel(l) }))
                     }
                 }
             }
-            if naming {
-                TextField("Name der Ansicht", text: $viewName).textFieldStyle(.roundedBorder).font(Theme.small()).onSubmit(saveView)
+            let mine = views.filter { $0.areaRaw == area.rawValue }
+            if !mine.isEmpty {
+                Section("Gespeicherte Ansichten") {
+                    ForEach(mine) { v in
+                        Button(v.name) { prio = v.prio; sort = v.sort; labelsRaw = v.labels.joined(separator: "\u{1F}") }
+                    }
+                }
             }
-            let list = filtered
-            group("Auf dem Radar", list.filter { $0.inCircle || $0.repeatRule != nil }, $radarOpen)
-            group("Irgendwann", list.filter { !$0.inCircle && $0.repeatRule == nil }, $laterOpen)
+            Section {
+                Button("Ansicht speichern …") { naming = true }
+                if filtering { Button("Filter zurücksetzen") { prio = 0; labelsRaw = "" } }
+                if let v = mine.first(where: { $0.labels == chosen && $0.prio == prio }) {
+                    Button("Ansicht «\(v.name)» löschen", role: .destructive) { ctx.delete(v) }
+                }
+            }
+        } label: {
+            Label("Filtern und sortieren", systemImage: filtering ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
         }
-    }
-
-    private var viewsMenu: some View {
-        Menu {
-            ForEach(views.filter { $0.areaRaw == area.rawValue }) { v in
-                Button(v.name) { prio = v.prio; sort = v.sort; labelsRaw = v.labels.joined(separator: "\u{1F}") }
-            }
-            Divider()
-            Button("Ansicht speichern …") { naming = true }
-            Button("Filter zurücksetzen") { prio = 0; labelsRaw = ""; query = "" }
-            if let v = views.first(where: { $0.areaRaw == area.rawValue && $0.labels == chosen && $0.prio == prio }) {
-                Button("Ansicht «\(v.name)» löschen", role: .destructive) { ctx.delete(v) }
-            }
-        } label: { Image(systemName: "line.3.horizontal.decrease").foregroundStyle(Theme.muted) }
-        .fixedSize()
     }
 
     private func toggleLabel(_ l: String) {
@@ -110,24 +144,11 @@ struct BacklogView: View {
     private func saveView() {
         let n = viewName.trimmingCharacters(in: .whitespaces)
         if !n.isEmpty { ctx.insert(SavedView(name: String(n.prefix(40)), area: area, labels: chosen, prio: prio, sort: sort)) }
-        naming = false; viewName = ""
-    }
-
-    private func group(_ title: String, _ items: [PlanTask], _ open: Binding<Bool>) -> some View {
-        DisclosureGroup(isExpanded: open) {
-            VStack(spacing: 0) {
-                ForEach(items) { t in
-                    TaskRow(task: t, select: select)
-                    Divider().overlay(Theme.hair)
-                }
-                if items.isEmpty { Text("Nichts hier.").font(Theme.small()).foregroundStyle(Theme.muted).padding(.vertical, 6) }
-            }
-        } label: {
-            HStack { Eyebrow(title); Text("\(items.count)").font(Theme.tiny()).foregroundStyle(Theme.muted) }
-        }
+        viewName = ""
     }
 }
 
+/// One task, like a row in Apple's Reminders: round check, title, quiet details below.
 struct TaskRow: View {
     @Environment(\.modelContext) private var ctx
     let task: PlanTask
@@ -135,65 +156,113 @@ struct TaskRow: View {
 
     var meta: String {
         var m: [String] = []
-        if let d = task.due { m.append(Day.text(d) + (task.dueTime.map { " " + $0 } ?? "")) }
-        if task.repeatRule != nil { m.append("↻ " + Repeats.text(task.repeatRule)) }
+        if let d = task.due { m.append(Day.text(d) + (task.dueTime.map { ", " + $0 } ?? "")) }
+        if task.repeatRule != nil { m.append(Repeats.text(task.repeatRule)) }
         if let l = task.latest { m.append("spätestens " + Day.text(l)) }
-        if let e = task.estimate { m.append("~" + Dur.text(e)) }
-        m += task.labels.map { "@" + $0 }
+        if let e = task.estimate { m.append(Dur.text(e)) }
         return m.joined(separator: " · ")
     }
 
+    var late: Bool { !task.done && (task.due.map { $0 < Day.today() } ?? false) }
+
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            CheckRing(done: task.done, prio: task.prio)
-                .onTapGesture { Actions.toggle(task, in: ctx) }
-                .padding(.top, 1)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(task.title).font(Theme.small()).foregroundStyle(task.done ? Theme.muted : Theme.text)
-                    .strikethrough(task.done, color: Theme.muted)
-                if !meta.isEmpty { Text(meta).font(Theme.tiny()).foregroundStyle(Theme.muted) }
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Button { withAnimation { Actions.toggle(task, in: ctx) } } label: {
+                Image(systemName: task.done ? "checkmark.circle.fill" : "circle")
+                    .font(.title3)
+                    .foregroundStyle(task.done ? Theme.area(task.area) : (task.prio < 4 ? Theme.prio(task.prio) : Color.secondary))
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel(task.done ? "Wieder öffnen" : "Erledigt")
+
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    if task.prio < 4 {
+                        Text(String(repeating: "!", count: 4 - task.prio)).fontWeight(.semibold).foregroundStyle(Theme.prio(task.prio))
+                    }
+                    Text(task.title)
+                        .foregroundStyle(task.done ? .secondary : .primary)
+                }
+                if !meta.isEmpty {
+                    Text(meta).font(.subheadline).foregroundStyle(late ? Theme.ember : .secondary)
+                }
+                if !task.labels.isEmpty {
+                    Text(task.labels.map { "@" + $0 }.joined(separator: " ")).font(.subheadline).foregroundStyle(Theme.area(task.area))
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
             .onTapGesture { select(.task(task.uid)) }
-            if !task.done && task.repeatRule == nil {
-                Button { Actions.setRadar(task, !task.inCircle) } label: {
-                    Circle()
-                        .fill(task.inCircle ? Theme.area(task.area) : .clear)
-                        .overlay(Circle().strokeBorder(Theme.area(task.area).opacity(0.5), lineWidth: 1))
-                        .frame(width: 14, height: 14)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(task.inCircle ? "Aus dem Kreis nehmen" : "In den Kreis holen")
+
+            if task.timerStart != nil {
+                Image(systemName: "stopwatch").foregroundStyle(Theme.ember)
+            }
+            if !task.done && task.inCircle && task.repeatRule == nil {
+                Image(systemName: "circle.circle.fill").font(.footnote).foregroundStyle(Theme.area(task.area).opacity(0.6))
+                    .accessibilityLabel("Im Kreis")
             }
         }
-        .padding(.vertical, 7)
+        .padding(.vertical, 2)
+        .swipeActions(edge: .leading, allowsFullSwipe: true) {
+            Button { Actions.toggle(task, in: ctx) } label: {
+                Label(task.done ? "Öffnen" : "Erledigt", systemImage: task.done ? "arrow.uturn.backward" : "checkmark")
+            }
+            .tint(.green)
+        }
+        .swipeActions(edge: .trailing) {
+            Button(role: .destructive) { Actions.delete(task, in: ctx) } label: { Label("Löschen", systemImage: "trash") }
+            if !task.done && task.repeatRule == nil {
+                Button { Actions.setRadar(task, !task.inCircle) } label: {
+                    Label(task.inCircle ? "Irgendwann" : "In den Kreis", systemImage: task.inCircle ? "tray" : "circle.circle")
+                }
+                .tint(Theme.berry)
+            }
+        }
+        .contextMenu {
+            Button(task.done ? "Wieder öffnen" : "Erledigt") { Actions.toggle(task, in: ctx) }
+            if !task.done && task.repeatRule == nil {
+                Button(task.inCircle ? "Nach Irgendwann" : "In den Kreis holen") { Actions.setRadar(task, !task.inCircle) }
+            }
+            Menu("Verschieben") {
+                ForEach(Actions.Postpone.allCases) { p in
+                    if p != .skip || task.repeatRule != nil { Button(p.rawValue) { Actions.postpone(task, p, in: ctx) } }
+                }
+            }
+            Button("Nach \(task.area.other.title)") { Actions.move(task) }
+            Divider()
+            Button("Löschen", role: .destructive) { Actions.delete(task, in: ctx) }
+        }
     }
 }
 
-/// Folding list of what was done in the last 14 days.
-struct DoneList: View {
+/// What was done, grouped by day.
+struct DoneListView: View {
     @Query(filter: #Predicate<PlanTask> { $0.done }) private var done: [PlanTask]
     let area: Area
     let select: (Selection) -> Void
-    @AppStorage("doneOpen") private var open = false
 
     var body: some View {
-        let items = done.filter { $0.area == area }.sorted { ($0.doneOn ?? "") > ($1.doneOn ?? "") }
-        DisclosureGroup(isExpanded: $open) {
-            VStack(spacing: 0) {
-                ForEach(items) { TaskRow(task: $0, select: select) }
+        let items = done.filter { $0.area == area }
+        let days = Dictionary(grouping: items, by: { $0.doneOn ?? "" }).sorted { $0.key > $1.key }
+        List {
+            ForEach(days, id: \.key) { day, list in
+                Section(day.isEmpty ? "Ohne Datum" : Day.longText(day)) {
+                    ForEach(list) { TaskRow(task: $0, select: select) }
+                }
             }
-        } label: { HStack { Eyebrow("Erledigt"); Text("\(items.count)").font(Theme.tiny()).foregroundStyle(Theme.muted) } }
+        }
+        .overlay {
+            if items.isEmpty { ContentUnavailableView("Noch nichts erledigt", systemImage: "checkmark.circle") }
+        }
+        .navigationTitle("Erledigt")
     }
 }
 
 /// "Zeit": tracked time per task for today, this week, this month.
-struct TimeSummary: View {
+struct TimeView: View {
     @Query private var entries: [TimeEntry]
     let area: Area
-    @AppStorage("timeOpen") private var open = false
-    @State private var range = 0
+    @AppStorage("timeRange") private var range = 0
     struct Row: Identifiable { let id: String; let title: String; let min: Int }
 
     var body: some View {
@@ -206,16 +275,29 @@ struct TimeSummary: View {
             }
         }()
         let list = entries.filter { $0.areaRaw == area.rawValue && $0.day >= from && $0.day <= t }
-        let byTask = Dictionary(grouping: list, by: \.taskUID).map { Row(id: $0.key, title: $0.value.first?.title ?? "", min: $0.value.reduce(0) { $0 + $1.minutes }) }.sorted { $0.min > $1.min }
-        DisclosureGroup(isExpanded: $open) {
-            VStack(alignment: .leading, spacing: 6) {
-                Picker("", selection: $range) { Text("Heute").tag(0); Text("Woche").tag(1); Text("Monat").tag(2) }
-                    .pickerStyle(.segmented).labelsHidden()
-                ForEach(byTask) { e in
-                    HStack { Text(e.title).lineLimit(1); Spacer(); Text(Dur.text(e.min)).monospacedDigit() }.font(Theme.small())
+        let byTask = Dictionary(grouping: list, by: \.taskUID)
+            .map { Row(id: $0.key, title: $0.value.first?.title ?? "", min: $0.value.reduce(0) { $0 + $1.minutes }) }
+            .sorted { $0.min > $1.min }
+        let total = list.reduce(0) { $0 + $1.minutes }
+        List {
+            Section {
+                Picker("Zeitraum", selection: $range) {
+                    Text("Heute").tag(0); Text("Woche").tag(1); Text("Monat").tag(2)
                 }
-                HStack { Text("Total").foregroundStyle(Theme.muted); Spacer(); Text(Dur.text(list.reduce(0) { $0 + $1.minutes })).monospacedDigit() }.font(Theme.small())
+                .pickerStyle(.segmented)
+                .labelsHidden()
             }
-        } label: { Eyebrow("Zeit") }
+            .listRowBackground(Color.clear)
+            Section {
+                LabeledContent("Total") { Text(Dur.text(total)).monospacedDigit().fontWeight(.semibold) }
+            }
+            Section("Nach Aufgabe") {
+                ForEach(byTask) { e in
+                    LabeledContent(e.title) { Text(Dur.text(e.min)).monospacedDigit() }
+                }
+                if byTask.isEmpty { Text("Keine Zeit erfasst.").foregroundStyle(.secondary) }
+            }
+        }
+        .navigationTitle("Zeit")
     }
 }

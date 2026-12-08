@@ -24,18 +24,6 @@ private func remindBinding(off: Binding<Bool>, before: Binding<Int>) -> Binding<
     })
 }
 
-private struct Field<Content: View>: View {
-    let label: String
-    @ViewBuilder let content: Content
-    var body: some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text(label).font(Theme.small()).foregroundStyle(Theme.muted).frame(width: 96, alignment: .leading)
-            content.font(Theme.small())
-            Spacer(minLength: 0)
-        }
-    }
-}
-
 struct TaskDetailView: View {
     @Environment(\.modelContext) private var ctx
     @Query private var all: [PlanTask]
@@ -48,185 +36,184 @@ struct TaskDetailView: View {
     @State private var manualDay = Date()
 
     var body: some View {
-        if let t = all.first(where: { $0.uid == uid }) {
-            content(t)
-        } else {
-            Text("Diese Aufgabe gibt es nicht mehr.").padding(40).onTapGesture(perform: close)
-        }
-    }
-
-    @ViewBuilder private func content(_ t: PlanTask) -> some View {
-        @Bindable var t = t
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    TextField("Titel", text: $t.title, axis: .vertical)
-                        .font(Theme.display(22)).textFieldStyle(.plain)
-                    TextField("Notiz", text: $t.body, axis: .vertical)
-                        .font(Theme.body()).textFieldStyle(.plain).lineLimit(2...12)
-                        .foregroundStyle(Theme.text)
-
-                    Eyebrow("Planen")
-                    Field(label: "Prio") {
-                        Picker("", selection: $t.prio) { ForEach(1...4, id: \.self) { Text("P\($0)").tag($0) } }
-                            .pickerStyle(.segmented).labelsHidden().frame(maxWidth: 220)
-                    }
-                    Field(label: "Labels") {
-                        HStack(spacing: 6) {
-                            ForEach(t.labels, id: \.self) { l in
-                                Pill(text: "@" + l + "  ×").onTapGesture { t.labels.removeAll { $0 == l } }
-                            }
-                            TextField("+ Label", text: $newLabel).textFieldStyle(.plain).frame(width: 90)
-                                .onSubmit {
-                                    let l = newLabel.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "@", with: "")
-                                    if !l.isEmpty && !t.labels.contains(l) && t.labels.count < 12 { t.labels.append(String(l.prefix(30))) }
-                                    newLabel = ""
-                                }
-                        }
-                    }
-                    Field(label: "Wann") {
-                        Toggle("", isOn: $t.due.isSet(default: Day.today())).labelsHidden()
-                        if t.due != nil {
-                            DatePicker("", selection: $t.due.dayDate(), displayedComponents: .date).labelsHidden()
-                            Toggle("Zeit", isOn: $t.dueTime.isSet(default: "09:00")).toggleStyle(.button)
-                            if t.dueTime != nil { DatePicker("", selection: $t.dueTime.timeDate(on: t.due), displayedComponents: .hourAndMinute).labelsHidden() }
-                        }
-                    }
-                    Field(label: "Spätestens") {
-                        Toggle("", isOn: $t.latest.isSet(default: Day.add(Day.today(), 7))).labelsHidden()
-                        if t.latest != nil { DatePicker("", selection: $t.latest.dayDate(), displayedComponents: .date).labelsHidden() }
-                    }
-                    if t.dueTime != nil {
-                        Field(label: "Erinnern") {
-                            Picker("", selection: remindBinding(off: $t.remindOff, before: $t.remindBefore)) {
-                                ForEach(Notifications.choices) { Text($0.title).tag($0.id) }
-                            }.labelsHidden()
-                        }
-                    }
-                    Field(label: "Wiederholen") {
-                        Picker("", selection: Binding<String>(
-                            get: { t.repeatRule?.kind.rawValue ?? "" },
-                            set: { v in
-                                if let k = RepeatKind(rawValue: v) {
-                                    var r = RepeatRule(kind: k)
-                                    let d = Repeats.first(from: t.due ?? Day.today(), r)
-                                    if k == .monthly || k == .yearly { r.dayOfMonth = Day.cal.component(.day, from: Day.date(d)) }
-                                    t.repeatRule = r; t.due = d
-                                } else { t.repeatRule = nil }
-                            })) {
-                            Text("Nie").tag("")
-                            ForEach(RepeatKind.allCases) { Text($0.title).tag($0.rawValue) }
-                        }.labelsHidden()
-                    }
-                    if t.repeatRule?.kind == .weekly {
-                        Field(label: "") {
-                            HStack(spacing: 4) {
-                                ForEach(1...7, id: \.self) { d in
-                                    Pill(text: Repeats.wd[d - 1], active: t.repeatRule?.weekdays.contains(d) == true, tint: Theme.area(t.area))
-                                        .onTapGesture {
-                                            guard var r = t.repeatRule else { return }
-                                            if let i = r.weekdays.firstIndex(of: d) { r.weekdays.remove(at: i) } else { r.weekdays.append(d) }
-                                            t.repeatRule = r
-                                            t.due = Repeats.first(from: Day.today(), r)
-                                        }
-                                }
-                            }
-                        }
-                    }
-
-                    Eyebrow("Schritte")
-                    ForEach(t.steps) { s in
-                        HStack(spacing: 10) {
-                            CheckRing(done: s.done, prio: 4).onTapGesture {
-                                if let i = t.steps.firstIndex(where: { $0.id == s.id }) { t.steps[i].done.toggle() }
-                            }
-                            Text(s.text).font(Theme.small()).strikethrough(s.done, color: Theme.muted)
-                            Spacer()
-                            Button { t.steps.removeAll { $0.id == s.id } } label: { Image(systemName: "xmark").font(.system(size: 10)) }
-                                .buttonStyle(.plain).foregroundStyle(Theme.muted)
-                        }
-                    }
-                    TextField("+ Schritt", text: $newStep).textFieldStyle(.plain).font(Theme.small())
-                        .onSubmit {
-                            let s = newStep.trimmingCharacters(in: .whitespaces)
-                            if !s.isEmpty { t.steps.append(Step(text: String(s.prefix(200)))) }
-                            newStep = ""
-                        }
-
-                    Eyebrow("Zeit")
-                    Field(label: "Geschätzt") {
-                        TextField("45 oder 1:30", text: $estText).textFieldStyle(.roundedBorder).frame(width: 110)
-                            .onAppear { estText = Dur.field(t.estimate) }
-                            .onSubmit { t.estimate = Dur.parse(estText); estText = Dur.field(t.estimate) }
-                    }
-                    Field(label: "Gebraucht") {
-                        Text(Dur.text(Actions.spent(t, in: ctx)))
-                        if t.repeatRule != nil { Text("diese Runde").foregroundStyle(Theme.muted) }
-                    }
-                    if !t.done {
-                        Field(label: "Stoppuhr") {
-                            if t.timerStart != nil {
-                                Button("Stopp") { Actions.stopTimer(t, in: ctx) }
-                            } else {
-                                Button("Start") { Actions.startTimer(t, all: all, in: ctx) }
-                            }
-                        }
-                    }
-                    Field(label: "Nachtragen") {
-                        DatePicker("", selection: $manualDay, displayedComponents: .date).labelsHidden()
-                        TextField("45 oder 1:30", text: $manual).textFieldStyle(.roundedBorder).frame(width: 100)
-                        Button("Eintragen") {
-                            if let m = Dur.parse(manual) { Actions.logManual(t, day: Day.key(manualDay), minutes: m, in: ctx) }
-                            manual = ""
-                        }.disabled(Dur.parse(manual) == nil)
-                    }
-
-                    Eyebrow("Aktionen")
-                    FlowButtons(t: t, ctx: ctx, close: close)
-                }
-                .padding(24)
-            }
-            .background(Theme.paper)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Fertig") {
-                        if let e = Dur.parse(estText) { t.estimate = e } else if estText.isEmpty { t.estimate = nil }
-                        Notifications.reschedule(ctx)
-                        close()
-                    }
-                }
+            if let t = all.first(where: { $0.uid == uid }) {
+                form(t)
+            } else {
+                ContentUnavailableView("Diese Aufgabe gibt es nicht mehr.", systemImage: "questionmark.circle")
             }
         }
         #if os(macOS)
-        .frame(minWidth: 520, minHeight: 640)
+        .frame(minWidth: 320, minHeight: 480)
         #endif
     }
-}
 
-private struct FlowButtons: View {
-    let t: PlanTask
-    let ctx: ModelContext
-    let close: () -> Void
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 14) {
-                Button(t.done ? "Wieder öffnen" : "Erledigt") { Actions.toggle(t, in: ctx); close() }
-                if !t.done && t.repeatRule == nil {
-                    Button(t.inCircle ? "Nach Irgendwann" : "In den Kreis") { Actions.setRadar(t, !t.inCircle) }
+    private func finish(_ t: PlanTask) {
+        if let e = Dur.parse(estText) { t.estimate = e } else if estText.trimmingCharacters(in: .whitespaces).isEmpty { t.estimate = nil }
+        Notifications.reschedule(ctx)
+        close()
+    }
+
+    @ViewBuilder private func form(_ t: PlanTask) -> some View {
+        @Bindable var t = t
+        Form {
+            Section {
+                TextField("Titel", text: $t.title, axis: .vertical)
+                    .font(.title3.weight(.semibold))
+                TextField("Notizen", text: $t.body, axis: .vertical)
+                    .lineLimit(3...12)
+            }
+
+            Section("Planen") {
+                Picker("Priorität", selection: $t.prio) {
+                    Text("Keine").tag(4)
+                    Text("Niedrig").tag(3)
+                    Text("Mittel").tag(2)
+                    Text("Hoch").tag(1)
                 }
-                Menu("Verschieben") {
+                Toggle("Datum", isOn: $t.due.isSet(default: Day.today()))
+                if t.due != nil {
+                    DatePicker("Tag", selection: $t.due.dayDate(), displayedComponents: .date)
+                    Toggle("Uhrzeit", isOn: $t.dueTime.isSet(default: "09:00"))
+                    if t.dueTime != nil {
+                        DatePicker("Zeit", selection: $t.dueTime.timeDate(on: t.due), displayedComponents: .hourAndMinute)
+                        Picker("Erinnern", selection: remindBinding(off: $t.remindOff, before: $t.remindBefore)) {
+                            ForEach(Notifications.choices) { Text($0.title).tag($0.id) }
+                        }
+                    }
+                }
+                Toggle("Spätestens", isOn: $t.latest.isSet(default: Day.add(Day.today(), 7)))
+                if t.latest != nil {
+                    DatePicker("Bis", selection: $t.latest.dayDate(), displayedComponents: .date)
+                }
+                Picker("Wiederholen", selection: Binding<String>(
+                    get: { t.repeatRule?.kind.rawValue ?? "" },
+                    set: { v in
+                        if let k = RepeatKind(rawValue: v) {
+                            var r = RepeatRule(kind: k)
+                            let d = Repeats.first(from: t.due ?? Day.today(), r)
+                            if k == .monthly || k == .yearly { r.dayOfMonth = Day.cal.component(.day, from: Day.date(d)) }
+                            t.repeatRule = r; t.due = d
+                        } else { t.repeatRule = nil }
+                    })) {
+                    Text("Nie").tag("")
+                    ForEach(RepeatKind.allCases) { Text($0.title).tag($0.rawValue) }
+                }
+                if t.repeatRule?.kind == .weekly {
+                    HStack(spacing: 6) {
+                        ForEach(1...7, id: \.self) { d in
+                            Toggle(Repeats.wd[d - 1], isOn: Binding(
+                                get: { t.repeatRule?.weekdays.contains(d) == true },
+                                set: { _ in
+                                    guard var r = t.repeatRule else { return }
+                                    if let i = r.weekdays.firstIndex(of: d) { r.weekdays.remove(at: i) } else { r.weekdays.append(d) }
+                                    t.repeatRule = r
+                                    t.due = Repeats.first(from: Day.today(), r)
+                                }))
+                            .toggleStyle(.button)
+                        }
+                    }
+                }
+            }
+
+            Section("Labels") {
+                ForEach(t.labels, id: \.self) { l in
+                    Label("@" + l, systemImage: "tag").foregroundStyle(Theme.area(t.area))
+                        .swipeActions { Button("Entfernen", role: .destructive) { t.labels.removeAll { $0 == l } } }
+                        .contextMenu { Button("Entfernen", role: .destructive) { t.labels.removeAll { $0 == l } } }
+                }
+                TextField("Label hinzufügen", text: $newLabel)
+                    .onSubmit {
+                        let l = newLabel.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "@", with: "")
+                        if !l.isEmpty && !t.labels.contains(l) && t.labels.count < 12 { t.labels.append(String(l.prefix(30))) }
+                        newLabel = ""
+                    }
+            }
+
+            Section("Schritte") {
+                ForEach(t.steps) { s in
+                    HStack(spacing: 12) {
+                        Button {
+                            if let i = t.steps.firstIndex(where: { $0.id == s.id }) { t.steps[i].done.toggle() }
+                        } label: {
+                            Image(systemName: s.done ? "checkmark.circle.fill" : "circle")
+                                .foregroundStyle(s.done ? Theme.area(t.area) : Color.secondary)
+                        }
+                        .buttonStyle(.borderless)
+                        Text(s.text).foregroundStyle(s.done ? .secondary : .primary)
+                    }
+                    .swipeActions { Button("Löschen", role: .destructive) { t.steps.removeAll { $0.id == s.id } } }
+                    .contextMenu { Button("Löschen", role: .destructive) { t.steps.removeAll { $0.id == s.id } } }
+                }
+                TextField("Neuer Schritt", text: $newStep)
+                    .onSubmit {
+                        let s = newStep.trimmingCharacters(in: .whitespaces)
+                        if !s.isEmpty { t.steps.append(Step(text: String(s.prefix(200)))) }
+                        newStep = ""
+                    }
+            }
+
+            Section("Zeit") {
+                LabeledContent("Geschätzt") {
+                    TextField("z. B. 45 oder 1:30", text: $estText)
+                        .multilineTextAlignment(.trailing)
+                        .onAppear { estText = Dur.field(t.estimate) }
+                        .onSubmit { t.estimate = Dur.parse(estText); estText = Dur.field(t.estimate) }
+                }
+                LabeledContent(t.repeatRule != nil ? "Gebraucht (diese Runde)" : "Gebraucht") {
+                    Text(Dur.text(Actions.spent(t, in: ctx))).monospacedDigit()
+                }
+                if !t.done {
+                    if t.timerStart != nil {
+                        Button { Actions.stopTimer(t, in: ctx) } label: { Label("Stoppuhr anhalten", systemImage: "stop.circle") }
+                            .foregroundStyle(Theme.ember)
+                    } else {
+                        Button { Actions.startTimer(t, all: all, in: ctx) } label: { Label("Stoppuhr starten", systemImage: "stopwatch") }
+                    }
+                }
+                DatePicker("Nachtragen am", selection: $manualDay, displayedComponents: .date)
+                HStack {
+                    TextField("Dauer, z. B. 45 oder 1:30", text: $manual)
+                    Button("Eintragen") {
+                        if let m = Dur.parse(manual) { Actions.logManual(t, day: Day.key(manualDay), minutes: m, in: ctx) }
+                        manual = ""
+                    }
+                    .disabled(Dur.parse(manual) == nil)
+                }
+            }
+
+            Section {
+                Button { Actions.toggle(t, in: ctx); close() } label: {
+                    Label(t.done ? "Wieder öffnen" : "Als erledigt markieren", systemImage: t.done ? "arrow.uturn.backward.circle" : "checkmark.circle")
+                }
+                if !t.done && t.repeatRule == nil {
+                    Button { Actions.setRadar(t, !t.inCircle) } label: {
+                        Label(t.inCircle ? "Nach Irgendwann" : "In den Kreis holen", systemImage: t.inCircle ? "tray" : "circle.circle")
+                    }
+                }
+                Menu {
                     ForEach(Actions.Postpone.allCases) { p in
                         if p != .skip || t.repeatRule != nil { Button(p.rawValue) { Actions.postpone(t, p, in: ctx) } }
                     }
-                }.fixedSize()
+                } label: { Label("Verschieben", systemImage: "calendar.badge.clock") }
+                Button { Actions.move(t); close() } label: {
+                    Label("Nach \(t.area.other.title)", systemImage: t.area.other.symbol)
+                }
             }
-            HStack(spacing: 14) {
-                Button("Nach \(t.area.other.title)") { Actions.move(t); close() }
-                Button("Löschen", role: .destructive) { Actions.delete(t, in: ctx); close() }
+            Section {
+                Button(role: .destructive) { Actions.delete(t, in: ctx); close() } label: {
+                    Label("Aufgabe löschen", systemImage: "trash")
+                }
             }
         }
-        .font(Theme.small())
-        .buttonStyle(.bordered)
+        .formStyle(.grouped)
+        .navigationTitle("Aufgabe")
+        #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+        #endif
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) { Button("Fertig") { finish(t) } }
+        }
     }
 }
 
@@ -238,55 +225,57 @@ struct AppointmentDetailView: View {
     @State private var durText = ""
 
     var body: some View {
-        if let a = all.first(where: { $0.uid == uid }) {
-            content(a)
-        } else {
-            Text("Diesen Termin gibt es nicht mehr.").padding(40).onTapGesture(perform: close)
-        }
-    }
-
-    @ViewBuilder private func content(_ a: Appointment) -> some View {
-        @Bindable var a = a
         NavigationStack {
-            VStack(alignment: .leading, spacing: 16) {
-                TextField("Titel", text: $a.title, axis: .vertical).font(Theme.display(22)).textFieldStyle(.plain)
-                TextField("Notiz", text: $a.body, axis: .vertical).font(Theme.body()).textFieldStyle(.plain).lineLimit(2...12)
-                Field(label: "Tag") {
-                    DatePicker("", selection: Binding<Date>(get: { Day.date(a.day) }, set: { a.day = Day.key($0) }), displayedComponents: .date).labelsHidden()
-                }
-                Field(label: "Zeit") {
-                    Toggle("", isOn: $a.time.isSet(default: "09:00")).labelsHidden()
-                    if a.time != nil { DatePicker("", selection: $a.time.timeDate(on: a.day), displayedComponents: .hourAndMinute).labelsHidden() }
-                }
-                Field(label: "Dauer") {
-                    TextField("60 oder 1:30", text: $durText).textFieldStyle(.roundedBorder).frame(width: 110)
-                        .onAppear { durText = Dur.field(a.duration) }
-                        .onSubmit { a.duration = Dur.parse(durText) }
-                }
-                if a.time != nil {
-                    Field(label: "Erinnern") {
-                        Picker("", selection: remindBinding(off: $a.remindOff, before: $a.remindBefore)) {
-                            ForEach(Notifications.choices) { Text($0.title).tag($0.id) }
-                        }.labelsHidden()
-                    }
-                }
-                HStack(spacing: 14) {
-                    Button("Nach \(a.area.other.title)") { Actions.move(a); close() }
-                    Button("Löschen", role: .destructive) { Actions.delete(a, in: ctx); close() }
-                }
-                .font(Theme.small()).buttonStyle(.bordered)
-                Spacer()
-            }
-            .padding(24)
-            .background(Theme.paper)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Fertig") { a.duration = Dur.parse(durText); Notifications.reschedule(ctx); close() }
-                }
+            if let a = all.first(where: { $0.uid == uid }) {
+                form(a)
+            } else {
+                ContentUnavailableView("Diesen Termin gibt es nicht mehr.", systemImage: "questionmark.circle")
             }
         }
         #if os(macOS)
-        .frame(minWidth: 480, minHeight: 420)
+        .frame(minWidth: 320, minHeight: 380)
         #endif
+    }
+
+    @ViewBuilder private func form(_ a: Appointment) -> some View {
+        @Bindable var a = a
+        Form {
+            Section {
+                TextField("Titel", text: $a.title, axis: .vertical).font(.title3.weight(.semibold))
+                TextField("Notizen", text: $a.body, axis: .vertical).lineLimit(3...12)
+            }
+            Section {
+                DatePicker("Tag", selection: Binding<Date>(get: { Day.date(a.day) }, set: { a.day = Day.key($0) }), displayedComponents: .date)
+                Toggle("Uhrzeit", isOn: $a.time.isSet(default: "09:00"))
+                if a.time != nil {
+                    DatePicker("Beginn", selection: $a.time.timeDate(on: a.day), displayedComponents: .hourAndMinute)
+                    Picker("Erinnern", selection: remindBinding(off: $a.remindOff, before: $a.remindBefore)) {
+                        ForEach(Notifications.choices) { Text($0.title).tag($0.id) }
+                    }
+                }
+                LabeledContent("Dauer") {
+                    TextField("z. B. 60 oder 1:30", text: $durText)
+                        .multilineTextAlignment(.trailing)
+                        .onAppear { durText = Dur.field(a.duration) }
+                        .onSubmit { a.duration = Dur.parse(durText) }
+                }
+            }
+            Section {
+                Button { Actions.move(a); close() } label: { Label("Nach \(a.area.other.title)", systemImage: a.area.other.symbol) }
+            }
+            Section {
+                Button(role: .destructive) { Actions.delete(a, in: ctx); close() } label: { Label("Termin löschen", systemImage: "trash") }
+            }
+        }
+        .formStyle(.grouped)
+        .navigationTitle("Termin")
+        #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+        #endif
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Fertig") { a.duration = Dur.parse(durText); Notifications.reschedule(ctx); close() }
+            }
+        }
     }
 }

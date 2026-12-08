@@ -1,7 +1,7 @@
 import SwiftUI
 import SwiftData
 
-enum Selection: Identifiable, Equatable {
+enum Selection: Identifiable, Equatable, Hashable {
     case task(String), appointment(String)
     var id: String { switch self { case .task(let u): return "t" + u; case .appointment(let u): return "a" + u } }
 }
@@ -13,148 +13,231 @@ func defaultArea() -> Area {
     return (2...6).contains(wd) && (7..<18).contains(hr) ? .arbeit : .privat
 }
 
+/// The places of the app. Mac and iPad: sidebar. iPhone: tabs.
+enum Pane: String, CaseIterable, Identifiable, Hashable {
+    case kreis, heute, aufgaben, erledigt, zeit
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .kreis: return "Kreis"
+        case .heute: return "Heute"
+        case .aufgaben: return "Aufgaben"
+        case .erledigt: return "Erledigt"
+        case .zeit: return "Zeit"
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .kreis: return "circle.circle"
+        case .heute: return "calendar.day.timeline.left"
+        case .aufgaben: return "checklist"
+        case .erledigt: return "checkmark.circle"
+        case .zeit: return "stopwatch"
+        }
+    }
+}
+
+extension Area {
+    var symbol: String { self == .arbeit ? "briefcase" : "house" }
+}
+
 struct RootView: View {
     @Environment(\.modelContext) private var ctx
     @Environment(\.scenePhase) private var phase
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    #endif
     @AppStorage("area") private var areaRaw = defaultArea().rawValue
+    @AppStorage("pane") private var paneRaw = Pane.kreis.rawValue
     @State private var selection: Selection?
+    @State private var adding = false
+    @State private var importing = false
 
     var area: Area { Area(rawValue: areaRaw) ?? .arbeit }
 
+    private var compact: Bool {
+        #if os(iOS)
+        return sizeClass == .compact
+        #else
+        return false
+        #endif
+    }
+
     var body: some View {
-        GeometryReader { geo in
-            let wide = geo.size.width >= 900
-            Group {
-                if wide { desktop(geo.size) } else { phone(geo.size) }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Theme.paper.ignoresSafeArea())
+        Group {
+            if compact { tabs } else { split }
         }
-        .foregroundStyle(Theme.text)
-        .tint(Theme.ink)
-        .sheet(item: $selection) { sel in
-            switch sel {
-            case .task(let uid): TaskDetailView(uid: uid, close: { selection = nil })
-            case .appointment(let uid): AppointmentDetailView(uid: uid, close: { selection = nil })
-            }
-        }
+        .tint(Theme.area(area))
+        .sheet(isPresented: $adding) { NewEntrySheet(area: area) }
+        .modifier(ImportSheet(isPresented: $importing))
         .onChange(of: phase) { _, p in
             if p == .active { Actions.tidy(in: ctx); Notifications.reschedule(ctx) }
         }
         .onAppear { Actions.tidy(in: ctx); Notifications.reschedule(ctx) }
     }
 
-    private var areaSwitch: some View {
-        Picker("Bereich", selection: $areaRaw) {
-            ForEach(Area.allCases) { Text($0.title).tag($0.rawValue) }
-        }
-        .pickerStyle(.segmented)
-        .labelsHidden()
-        .frame(maxWidth: 220)
-    }
+    // MARK: Mac and iPad
 
-    /// Mac and large iPad: circle left, almost full height; schedule and helper column on the right.
-    private func desktop(_ size: CGSize) -> some View {
-        HStack(alignment: .top, spacing: 24) {
-            CircleView(area: area, select: { selection = $0 })
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .padding(24)
-            if size.width >= 1280 {
-                ScheduleView(area: area, select: { selection = $0 })
-                    .frame(width: 230)
-                    .padding(.vertical, 24)
-            }
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    areaSwitch
-                    helpers
+    private var split: some View {
+        NavigationSplitView {
+            List(selection: Binding<Pane?>(get: { Pane(rawValue: paneRaw) }, set: { if let p = $0 { paneRaw = p.rawValue } })) {
+                Section {
+                    ForEach(Pane.allCases) { p in
+                        Label(p.title, systemImage: p.symbol).tag(p)
+                    }
                 }
-                .padding(.vertical, 24)
             }
-            .frame(width: 310)
-            .padding(.trailing, 20)
+            .navigationTitle("Plan")
+            .navigationSplitViewColumnWidth(min: 180, ideal: 210, max: 260)
+        } detail: {
+            NavigationStack {
+                paneView(Pane(rawValue: paneRaw) ?? .kreis)
+                    .toolbar { toolbar }
+                    .inspector(isPresented: Binding(get: { selection != nil }, set: { if !$0 { selection = nil } })) {
+                        detail
+                            .inspectorColumnWidth(min: 320, ideal: 380, max: 520)
+                    }
+            }
         }
     }
 
-    /// iPhone: one column, circle first and as large as possible.
-    private func phone(_ size: CGSize) -> some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                HStack { Spacer(); areaSwitch; Spacer() }
-                CircleView(area: area, select: { selection = $0 })
-                    .frame(width: size.width - 24, height: size.width - 24)
-                helpers
-                ScheduleView(area: area, select: { selection = $0 })
-                    .frame(height: 520)
+    // MARK: iPhone
+
+    private var tabs: some View {
+        TabView(selection: $paneRaw) {
+            ForEach(Pane.allCases) { p in
+                NavigationStack {
+                    paneView(p).toolbar { toolbar }
+                }
+                .tabItem { Label(p.title, systemImage: p.symbol) }
+                .tag(p.rawValue)
             }
-            .padding(12)
+        }
+        .sheet(item: $selection) { _ in
+            detail
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
         }
     }
 
-    @ViewBuilder private var helpers: some View {
-        QuickEntry(area: area, select: { selection = $0 })
-        RunningTimer(select: { selection = $0 })
-        BacklogView(area: area, select: { selection = $0 })
-        DoneList(area: area, select: { selection = $0 })
-        TimeSummary(area: area)
-        ImportButton()
+    // MARK: shared
+
+    @ViewBuilder private func paneView(_ p: Pane) -> some View {
+        let select: (Selection) -> Void = { selection = $0 }
+        switch p {
+        case .kreis: CirclePane(area: area, select: select)
+        case .heute: ScheduleView(area: area, select: select).navigationTitle("Heute")
+        case .aufgaben: TaskListView(area: area, select: select)
+        case .erledigt: DoneListView(area: area, select: select)
+        case .zeit: TimeView(area: area)
+        }
+    }
+
+    @ViewBuilder private var detail: some View {
+        switch selection {
+        case .task(let uid): TaskDetailView(uid: uid, close: { selection = nil })
+        case .appointment(let uid): AppointmentDetailView(uid: uid, close: { selection = nil })
+        case nil: ContentUnavailableView("Nichts ausgewählt", systemImage: "circle.dashed")
+        }
+    }
+
+    @ToolbarContentBuilder private var toolbar: some ToolbarContent {
+        ToolbarItem(placement: .principal) {
+            Picker("Bereich", selection: $areaRaw) {
+                ForEach(Area.allCases) { a in
+                    Label(a.title, systemImage: a.symbol).labelStyle(.titleOnly).tag(a.rawValue)
+                }
+            }
+            .pickerStyle(.segmented)
+            .fixedSize()
+        }
+        ToolbarItem(placement: .primaryAction) {
+            Button { adding = true } label: { Label("Neu", systemImage: "plus") }
+                .keyboardShortcut("n")
+                .help("Neue Aufgabe oder neuer Termin")
+        }
+        ToolbarItem(placement: .secondaryAction) {
+            Button { importing = true } label: { Label("Daten aus Plan (Web) übernehmen …", systemImage: "square.and.arrow.down") }
+        }
     }
 }
 
-/// Entry field with Todoist-like quick syntax, plus a small appointment form.
-struct QuickEntry: View {
+/// New task (with quick syntax) or new appointment, as a native form.
+struct NewEntrySheet: View {
     @Environment(\.modelContext) private var ctx
+    @Environment(\.dismiss) private var dismiss
     let area: Area
-    let select: (Selection) -> Void
+    @State private var kind = 0
     @State private var text = ""
-    @State private var apptTitle = ""
     @State private var apptDate = Date()
     @State private var apptTime = Date()
     @State private var apptHasTime = true
-    @State private var showAppt = false
-    @State private var note: String?
+    @FocusState private var focused: Bool
+
+    var canAdd: Bool { !text.trimmingCharacters(in: .whitespaces).isEmpty }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            TextField("Was geht dir durch den Kopf?", text: $text)
-                .textFieldStyle(.plain)
-                .font(Theme.body())
-                .padding(.horizontal, 12).padding(.vertical, 9)
-                .background(RoundedRectangle(cornerRadius: 10).fill(Theme.surface))
-                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.hair))
-                .onSubmit(add)
-                .submitLabel(.done)
-            Text(note ?? "z.B. Bericht @büro p1 ~45 morgen 14:00 · bis 12.12. · montags")
-                .font(Theme.tiny()).foregroundStyle(Theme.muted)
-            DisclosureGroup(isExpanded: $showAppt) {
-                VStack(alignment: .leading, spacing: 8) {
-                    TextField("Neuer Termin", text: $apptTitle).textFieldStyle(.roundedBorder)
-                    HStack {
-                        DatePicker("", selection: $apptDate, displayedComponents: .date).labelsHidden()
-                        Toggle("Zeit", isOn: $apptHasTime).toggleStyle(.button).font(Theme.tiny())
-                        if apptHasTime { DatePicker("", selection: $apptTime, displayedComponents: .hourAndMinute).labelsHidden() }
-                    }
-                    Button("Termin eintragen", action: addAppt).disabled(apptTitle.trimmingCharacters(in: .whitespaces).isEmpty)
+        NavigationStack {
+            Form {
+                Picker("Art", selection: $kind) {
+                    Text("Aufgabe").tag(0)
+                    Text("Termin").tag(1)
                 }
-                .padding(.top, 6)
-            } label: { Eyebrow("Termin") }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .listRowBackground(Color.clear)
+
+                if kind == 0 {
+                    Section {
+                        TextField("Was geht dir durch den Kopf?", text: $text, axis: .vertical)
+                            .focused($focused)
+                            .onSubmit(add)
+                    } footer: {
+                        Text("Kürzel: @label  p1  ~45  morgen 14:00  bis 12.12.  montags")
+                    }
+                } else {
+                    Section {
+                        TextField("Titel", text: $text).focused($focused)
+                        DatePicker("Datum", selection: $apptDate, displayedComponents: .date)
+                        Toggle("Uhrzeit", isOn: $apptHasTime)
+                        if apptHasTime { DatePicker("Beginn", selection: $apptTime, displayedComponents: .hourAndMinute) }
+                    }
+                }
+                Section {
+                    LabeledContent("Bereich") { Label(area.title, systemImage: area.symbol) }
+                }
+            }
+            .formStyle(.grouped)
+            .navigationTitle(kind == 0 ? "Neue Aufgabe" : "Neuer Termin")
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Hinzufügen", action: add).disabled(!canAdd) }
+            }
+            .onAppear { focused = true }
         }
+        #if os(macOS)
+        .frame(minWidth: 420, minHeight: 300)
+        #else
+        .presentationDetents([.medium, .large])
+        #endif
     }
 
     private func add() {
-        let t = Actions.addTask(text, area: area, in: ctx)
-        text = ""
-        note = t.map { "«\($0.title)» liegt jetzt auf dem Radar." }
-    }
-
-    private func addAppt() {
-        let f = DateFormatter(); f.dateFormat = "HH:mm"
-        Actions.addAppointment(title: String(apptTitle.prefix(200)), day: Day.key(apptDate), time: apptHasTime ? f.string(from: apptTime) : nil, area: area, in: ctx)
-        apptTitle = ""
+        guard canAdd else { return }
+        if kind == 0 {
+            Actions.addTask(text, area: area, in: ctx)
+        } else {
+            let f = DateFormatter(); f.dateFormat = "HH:mm"
+            Actions.addAppointment(title: String(text.prefix(200)), day: Day.key(apptDate), time: apptHasTime ? f.string(from: apptTime) : nil, area: area, in: ctx)
+        }
+        dismiss()
     }
 }
 
-/// Strip that shows the running stopwatch.
+/// Bar with the running stopwatch, on a material like Apple's mini players.
 struct RunningTimer: View {
     @Environment(\.modelContext) private var ctx
     @Query(filter: #Predicate<PlanTask> { $0.timerStart != nil }) private var running: [PlanTask]
@@ -163,16 +246,21 @@ struct RunningTimer: View {
     var body: some View {
         if let t = running.first, let start = t.timerStart {
             TimelineView(.periodic(from: .now, by: 30)) { tl in
-                HStack(spacing: 10) {
-                    Circle().fill(Theme.ember).frame(width: 7, height: 7)
-                    Button(t.title) { select(.task(t.uid)) }.buttonStyle(.plain).lineLimit(1)
-                    Spacer()
-                    Text(Dur.clock(tl.date.timeIntervalSince(start))).monospacedDigit().font(Theme.small())
-                    Button("Stopp") { Actions.stopTimer(t, in: ctx) }.buttonStyle(.plain).font(Theme.small()).foregroundStyle(Theme.ember)
+                HStack(spacing: 12) {
+                    Image(systemName: "stopwatch").foregroundStyle(Theme.ember)
+                    Button { select(.task(t.uid)) } label: {
+                        Text(t.title).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .buttonStyle(.plain)
+                    Text(Dur.clock(tl.date.timeIntervalSince(start))).monospacedDigit().foregroundStyle(.secondary)
+                    Button { Actions.stopTimer(t, in: ctx) } label: { Image(systemName: "stop.circle.fill").font(.title2) }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(Theme.ember)
+                        .accessibilityLabel("Stoppuhr anhalten")
                 }
-                .padding(.horizontal, 12).padding(.vertical, 8)
-                .background(RoundedRectangle(cornerRadius: 10).fill(Theme.ember.opacity(0.08)))
-                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.ember.opacity(0.3)))
+                .padding(.horizontal, 16).padding(.vertical, 10)
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .padding(.horizontal, 16).padding(.bottom, 8)
             }
         }
     }

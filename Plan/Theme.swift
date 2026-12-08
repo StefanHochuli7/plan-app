@@ -9,9 +9,9 @@ enum Theme {
     static let paper = Color(hex: 0xF6F1E7)
     static let surface = Color(hex: 0xFBF8F2)
     static let sunken = Color(hex: 0xEFE8DA)
-    static let text = Color(hex: 0x2E3953)
-    static let muted = Color(hex: 0x7C7F8C)
-    static let hair = ink.opacity(0.10)
+    static let text = Color.primary
+    static let muted = Color.secondary
+    static let hair = Color.secondary.opacity(0.25)
     static let lightInk = Color(hex: 0xF6F1E7).opacity(0.94)
 
     /// Outer edge of each ring, as in the web version (jetzt, heute, woche, später).
@@ -20,19 +20,37 @@ enum Theme {
     static let ringName = ["Jetzt", "Heute", "Diese Woche", "Später"]
 
     static func ring(_ rho: Double) -> Int { ringMax.firstIndex { rho <= $0 } ?? 3 }
-    static func area(_ a: Area) -> Color { a == .arbeit ? ink : berry }
+    /// Area accent: Arbeit = Tinte, Privat = Beere. In Dark Mode lighter, so it stays readable.
+    static func area(_ a: Area) -> Color {
+        a == .arbeit ? Color(light: 0x1F2A44, dark: 0xCBD3E6) : Color(light: 0x8E3B66, dark: 0xDE9DBE)
+    }
     static func prio(_ p: Int) -> Color {
         switch p { case 1: return ember; case 2: return Color(hex: 0xC99A1E); case 3: return muted; default: return hair }
     }
 
-    // Outfit for display, Inter for text. If the fonts are not bundled, SwiftUI uses the system font.
-    static func display(_ size: CGFloat) -> Font { .custom("Outfit", size: size, relativeTo: .title3) }
-    static func body(_ size: CGFloat = 15) -> Font { .custom("Inter", size: size, relativeTo: .body) }
-    static func small() -> Font { .custom("Inter", size: 13, relativeTo: .footnote) }
-    static func tiny() -> Font { .custom("Inter", size: 11.5, relativeTo: .caption) }
+    // System type (SF Pro / SF Rounded) with Dynamic Type, as in Apple's own apps.
+    static func display(_ size: CGFloat) -> Font { .system(.title2, design: .rounded, weight: .semibold) }
+    static func body(_ size: CGFloat = 15) -> Font { .body }
+    static func small() -> Font { .subheadline }
+    static func tiny() -> Font { .caption }
 }
 
 extension Color {
+    /// Colour that follows light and dark mode.
+    init(light: UInt32, dark: UInt32) {
+        #if os(macOS)
+        self.init(nsColor: NSColor(name: nil) { ap in
+            let h = ap.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light
+            return NSColor(srgbRed: CGFloat((h >> 16) & 0xFF) / 255, green: CGFloat((h >> 8) & 0xFF) / 255, blue: CGFloat(h & 0xFF) / 255, alpha: 1)
+        })
+        #else
+        self.init(uiColor: UIColor { tc in
+            let h = tc.userInterfaceStyle == .dark ? dark : light
+            return UIColor(red: CGFloat((h >> 16) & 0xFF) / 255, green: CGFloat((h >> 8) & 0xFF) / 255, blue: CGFloat(h & 0xFF) / 255, alpha: 1)
+        })
+        #endif
+    }
+
     init(hex: UInt32, opacity: Double = 1) {
         self.init(.sRGB, red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255, blue: Double(hex & 0xFF) / 255, opacity: opacity)
     }

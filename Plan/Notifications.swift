@@ -17,6 +17,9 @@ enum Notifications {
     struct Item { let id: String; let at: Date; let title: String; let time: String; let before: Int }
 
     static func reschedule(_ ctx: ModelContext) {
+        #if DEBUG
+        if UserDefaults.standard.bool(forKey: "noCloud") { return }
+        #endif
         let now = Date()
         var items: [Item] = []
         for t in (try? ctx.fetch(FetchDescriptor<PlanTask>())) ?? [] where !t.done && !t.remindOff {

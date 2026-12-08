@@ -79,35 +79,35 @@ enum Importer {
             ctx.insert(v); res.views += 1
         }
         Notifications.reschedule(ctx)
+        try? ctx.save()
         return res
     }
 }
 
-/// Small button at the end of the helper column.
-struct ImportButton: View {
+/// File picker for the web data, shown from the toolbar menu.
+struct ImportSheet: ViewModifier {
     @Environment(\.modelContext) private var ctx
-    @State private var picking = false
+    @Binding var isPresented: Bool
     @State private var message: String?
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Button("Daten aus Plan (Web) übernehmen …") { picking = true }
-                .buttonStyle(.plain).font(Theme.tiny()).foregroundStyle(Theme.muted)
-            if let m = message { Text(m).font(Theme.tiny()).foregroundStyle(Theme.muted) }
-        }
-        .fileImporter(isPresented: $picking, allowedContentTypes: [.json]) { r in
-            switch r {
-            case .success(let url):
-                let ok = url.startAccessingSecurityScopedResource()
-                defer { if ok { url.stopAccessingSecurityScopedResource() } }
-                do {
-                    let res = try Importer.run(try Data(contentsOf: url), in: ctx)
-                    message = "Übernommen: \(res.tasks) Aufgaben, \(res.appts) Termine, \(res.entries) Zeiteinträge, \(res.views) Ansichten."
-                } catch {
-                    message = "Das ging nicht: \(error.localizedDescription)"
+    func body(content: Content) -> some View {
+        content
+            .fileImporter(isPresented: $isPresented, allowedContentTypes: [.json]) { r in
+                switch r {
+                case .success(let url):
+                    let ok = url.startAccessingSecurityScopedResource()
+                    defer { if ok { url.stopAccessingSecurityScopedResource() } }
+                    do {
+                        let res = try Importer.run(try Data(contentsOf: url), in: ctx)
+                        message = "\(res.tasks) Aufgaben, \(res.appts) Termine, \(res.entries) Zeiteinträge und \(res.views) Ansichten übernommen."
+                    } catch {
+                        message = "Das ging nicht: \(error.localizedDescription)"
+                    }
+                case .failure(let e): message = "Das ging nicht: \(e.localizedDescription)"
                 }
-            case .failure(let e): message = "Das ging nicht: \(e.localizedDescription)"
             }
-        }
+            .alert("Daten übernehmen", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: { Text(message ?? "") }
     }
 }

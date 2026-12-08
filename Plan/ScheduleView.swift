@@ -48,15 +48,22 @@ struct ScheduleView: View {
 
     var body: some View {
         let evs = events
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Button { day = Day.add(day, -1) } label: { Image(systemName: "chevron.left") }
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                ViewThatFits(in: .horizontal) {
+                    Text(Day.date(day).formatted(.dateTime.weekday(.wide).day().month(.wide)))
+                    Text(Day.date(day).formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)))
+                    Text(Day.date(day).formatted(.dateTime.day().month(.abbreviated)))
+                }
+                .font(.headline).lineLimit(1)
                 Spacer()
-                Text(Day.longText(day)).font(Theme.small()).onTapGesture { day = Day.today() }
-                Spacer()
-                Button { day = Day.add(day, 1) } label: { Image(systemName: "chevron.right") }
+                ControlGroup {
+                    Button { day = Day.add(day, -1) } label: { Label("Vortag", systemImage: "chevron.left") }
+                    Button("Heute") { day = Day.today() }.disabled(day == Day.today())
+                    Button { day = Day.add(day, 1) } label: { Label("Folgetag", systemImage: "chevron.right") }
+                }
+                .fixedSize()
             }
-            .buttonStyle(.plain).foregroundStyle(Theme.muted)
             let untimed = evs.filter { $0.start < 0 }
             if !untimed.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
@@ -99,6 +106,7 @@ struct ScheduleView: View {
                 .onAppear { proxy.scrollTo(max(startHour, Day.cal.component(.hour, from: Date()) - 1), anchor: .top) }
             }
         }
+        .padding(16)
     }
 
     private func block(_ e: Ev, height: CGFloat) -> some View {
@@ -110,9 +118,9 @@ struct ScheduleView: View {
         }
         .font(Theme.tiny())
         .foregroundStyle(Theme.text)
-        .padding(.horizontal, 6).padding(.vertical, 3)
+        .padding(.leading, 9).padding(.trailing, 6).padding(.vertical, 3)
         .frame(maxWidth: .infinity, minHeight: height, maxHeight: height, alignment: .topLeading)
-        .background(RoundedRectangle(cornerRadius: 6).fill(tint.opacity(0.14)))
-        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(tint.opacity(0.3), lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(tint.opacity(0.16)))
+        .overlay(alignment: .leading) { RoundedRectangle(cornerRadius: 1.5).fill(tint).frame(width: 3).padding(.vertical, 2) }
     }
 }
