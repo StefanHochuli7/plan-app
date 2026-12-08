@@ -67,19 +67,20 @@ struct ScheduleView: View {
             let untimed = evs.filter { $0.start < 0 }
             if !untimed.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
-                    ForEach(untimed) { e in block(e, height: 24).onTapGesture { select(e.sel) } }
+                    Text("Ganztägig").font(.caption).foregroundStyle(.secondary)
+                    ForEach(untimed) { e in block(e, height: 28).onTapGesture { select(e.sel) } }
                 }
             }
             ScrollViewReader { proxy in
                 ScrollView {
                     TimelineView(.periodic(from: .now, by: 60)) { tl in
                         GeometryReader { geo in
-                            let w = geo.size.width - 34
+                            let w = geo.size.width - 42
                             ZStack(alignment: .topLeading) {
                                 ForEach(startHour...endHour, id: \.self) { h in
                                     HStack(spacing: 4) {
-                                        Text("\(h)").font(Theme.tiny()).foregroundStyle(Theme.muted).frame(width: 26, alignment: .trailing)
-                                        Rectangle().fill(Theme.hair).frame(height: 1)
+                                        Text(String(format: "%02d:00", h)).font(.caption2).monospacedDigit().foregroundStyle(.tertiary).frame(width: 34, alignment: .trailing)
+                                        Rectangle().fill(Color.secondary.opacity(0.15)).frame(height: 0.5)
                                     }
                                     .offset(y: CGFloat(h - startHour) * hourHeight - 7)
                                     .id(h)
@@ -90,13 +91,14 @@ struct ScheduleView: View {
                                     let lw = w / CGFloat(e.lanes)
                                     block(e, height: hgt)
                                         .frame(width: lw - 2)
-                                        .offset(x: 34 + CGFloat(e.lane) * lw, y: y)
+                                        .offset(x: 42 + CGFloat(e.lane) * lw, y: y)
                                         .onTapGesture { select(e.sel) }
                                 }
                                 if day == Day.key(tl.date) {
                                     let m = Day.cal.component(.hour, from: tl.date) * 60 + Day.cal.component(.minute, from: tl.date)
                                     Rectangle().fill(Theme.ember).frame(width: w, height: 1.5)
-                                        .offset(x: 34, y: CGFloat(m - startHour * 60) / 60 * hourHeight)
+                                        .overlay(alignment: .leading) { Circle().fill(Theme.ember).frame(width: 8, height: 8).offset(x: -4) }
+                                        .offset(x: 42, y: CGFloat(m - startHour * 60) / 60 * hourHeight)
                                 }
                             }
                         }
@@ -116,11 +118,12 @@ struct ScheduleView: View {
             Text(e.title + (e.late ? " · überfällig" : "")).lineLimit(tall ? 2 : 1)
             if tall, let t = e.time { Text(t + " · " + Dur.text(e.dur)).foregroundStyle(Theme.muted) }
         }
-        .font(Theme.tiny())
+        .font(.footnote.weight(.medium))
         .foregroundStyle(Theme.text)
-        .padding(.leading, 9).padding(.trailing, 6).padding(.vertical, 3)
+        .padding(.leading, 10).padding(.trailing, 8).padding(.vertical, 4)
         .frame(maxWidth: .infinity, minHeight: height, maxHeight: height, alignment: .topLeading)
-        .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(tint.opacity(0.16)))
-        .overlay(alignment: .leading) { RoundedRectangle(cornerRadius: 1.5).fill(tint).frame(width: 3).padding(.vertical, 2) }
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(tint.opacity(0.14)))
+        .overlay(alignment: .leading) { Capsule().fill(tint).frame(width: 3).padding(.vertical, 4).padding(.leading, 3) }
+        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
     }
 }

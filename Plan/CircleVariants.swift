@@ -63,19 +63,52 @@ func shiftRing(_ uid: String, by step: Int, tasks: [PlanTask]) {
     t.posX = cos(a) * mid; t.posY = sin(a) * mid
 }
 
-/// The four flat rings.
+/// The four rings: soft depth inside each ring, a fine gap in the background colour between them
+/// (as in the app icon), and a quiet shadow under the whole disk.
 struct Rings: View {
     var body: some View {
         GeometryReader { geo in
             let side = min(geo.size.width, geo.size.height)
             ZStack {
                 ForEach((0..<4).reversed(), id: \.self) { i in
-                    Circle().fill(Theme.ringColor[i]).frame(width: side * Theme.ringMax[i], height: side * Theme.ringMax[i])
+                    let d = side * Theme.ringMax[i]
+                    Circle()
+                        .fill(RadialGradient(colors: [Theme.ringColor[i].mix(.white, 0.10), Theme.ringColor[i]],
+                                             center: .center, startRadius: 0, endRadius: d / 2))
+                        .overlay(Circle().strokeBorder(.white.opacity(0.10), lineWidth: 1))
+                        .frame(width: d, height: d)
+                        .background(Circle().fill(Color.ringGap).frame(width: d + 4, height: d + 4).opacity(i == 3 ? 0 : 1))
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height)
+            .compositingGroup()
         }
         .aspectRatio(1, contentMode: .fit)
+    }
+}
+
+extension Color {
+    /// The gap between the rings: the page background, so the rings read as separate bands.
+    static var ringGap: Color {
+        #if os(iOS)
+        Color(uiColor: .systemGroupedBackground)
+        #else
+        Color(nsColor: .windowBackgroundColor)
+        #endif
+    }
+
+    /// Simple mix with another colour (0 = self, 1 = other).
+    func mix(_ other: Color, _ t: Double) -> Color {
+        #if os(iOS)
+        let a = UIColor(self), b = UIColor(other)
+        var r1: CGFloat = 0, g1: CGFloat = 0, b1: CGFloat = 0, a1: CGFloat = 0, r2: CGFloat = 0, g2: CGFloat = 0, b2: CGFloat = 0, a2: CGFloat = 0
+        a.getRed(&r1, green: &g1, blue: &b1, alpha: &a1); b.getRed(&r2, green: &g2, blue: &b2, alpha: &a2)
+        #else
+        guard let a = NSColor(self).usingColorSpace(.sRGB), let b = NSColor(other).usingColorSpace(.sRGB) else { return self }
+        let r1 = a.redComponent, g1 = a.greenComponent, b1 = a.blueComponent, r2 = b.redComponent, g2 = b.greenComponent, b2 = b.blueComponent
+        #endif
+        let k = CGFloat(t)
+        return Color(.sRGB, red: Double(r1 + (r2 - r1) * k), green: Double(g1 + (g2 - g1) * k), blue: Double(b1 + (b2 - b1) * k))
     }
 }
 
@@ -348,14 +381,16 @@ struct ZoomCircle: View {
             Rings()
             ForEach(dots, id: \.0.id) { it, p in
                 Circle().fill(it.ring >= 2 ? Theme.paper : Theme.ink)
-                    .frame(width: 8, height: 8)
+                    .frame(width: 9, height: 9)
+                    .overlay(Circle().strokeBorder((it.ring >= 2 ? Theme.ink : Theme.paper).opacity(0.35), lineWidth: 1))
+                    .shadow(color: .black.opacity(0.25), radius: 1.5, y: 1)
                     .position(p)
             }
             // the ring names, quiet, in each band at the top; dots keep away from them
             ForEach(labels, id: \.ring) { l in
                 Text(l.text)
-                    .font(.caption2.weight(.semibold)).monospacedDigit()
-                    .foregroundStyle(l.ring >= 2 ? Theme.lightInk : Theme.ink.opacity(0.8))
+                    .font(.system(size: 10, weight: .semibold)).tracking(1.1)
+                    .foregroundStyle(l.ring >= 2 ? Theme.lightInk.opacity(0.75) : Theme.ink.opacity(0.65))
                     .fixedSize()
                     .position(x: l.rect.midX, y: l.rect.midY)
             }
@@ -374,8 +409,8 @@ struct ZoomCircle: View {
         (0..<4).map { i in
             let inner = i == 0 ? 0 : Theme.ringMax[i - 1]
             let band = CGFloat((inner + Theme.ringMax[i]) / 2) * r
-            let text = "\(Theme.ringName[i]) \(items.filter { $0.ring == i }.count)"
-            let w = CGFloat(text.count) * 7 + 6, h: CGFloat = 16
+            let text = Theme.ringName[i].uppercased()
+            let w = CGFloat(text.count) * 7.6 + 6, h: CGFloat = 16
             let y = i == 0 ? mid.y : mid.y - band
             return RingLabel(ring: i, text: text, rect: CGRect(x: mid.x - w / 2, y: y - h / 2, width: w, height: h))
         }
@@ -411,7 +446,9 @@ struct ZoomCircle: View {
         let (chips, hidden) = place(list, ring: i, r: r, mid: mid)
         let light = i >= 2
         return ZStack {
-            Circle().fill(Theme.ringColor[i])
+            Circle()
+                .fill(RadialGradient(colors: [Theme.ringColor[i].mix(.white, 0.10), Theme.ringColor[i]], center: .center, startRadius: 0, endRadius: r))
+                .overlay(Circle().strokeBorder(.white.opacity(0.10), lineWidth: 1))
             ForEach(chips, id: \.item.id) { c in
                 Button { select(c.item.sel) } label: {
                     HStack(spacing: 5) {
@@ -422,7 +459,8 @@ struct ZoomCircle: View {
                     .foregroundStyle(light ? Theme.lightInk : Theme.ink)
                     .padding(.horizontal, 12).padding(.vertical, 6)
                     .frame(width: c.w)
-                    .background(Capsule().fill((light ? Color.white : Theme.paper).opacity(light ? 0.12 : 0.55)))
+                    .background(Capsule().fill((light ? Color.white : Theme.paper).opacity(light ? 0.14 : 0.7)))
+                    .overlay(Capsule().strokeBorder(.white.opacity(light ? 0.12 : 0.4), lineWidth: 0.5))
                     .fixedSize(horizontal: false, vertical: true)
                 }
                 .buttonStyle(.plain)
@@ -579,6 +617,8 @@ struct CirclePane: View {
             .listRowSeparator(.hidden)
             RingList(items: items, only: filterRing, highlighted: highlighted, select: select)
         }
+        .listSectionSpacing(.compact)
+        .contentMargins(.top, 4, for: .scrollContent)
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
 
