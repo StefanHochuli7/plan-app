@@ -70,14 +70,17 @@ struct TaskListView: View {
                 let part = r == 3 ? radar.filter { (rings[$0.uid] ?? 3) == 3 }.sorted { $0.created > $1.created }
                                   : radar.filter { (rings[$0.uid] ?? 3) == r }
                 if !part.isEmpty {
+                    // a full band in the orbit colour, no title, no count (Stefan, 9.12.2026)
                     Section {
                         ForEach(part) {
                             TaskRow(task: $0, select: select)
-                                .listRowBackground(OrbitTint.row(r))
+                                .environment(\.bandInk, OrbitTint.ink[r])
+                                .listRowBackground(OrbitTint.pure[r])
+                                .listRowSeparatorTint(OrbitTint.ink[r].opacity(0.22))
+                                .accessibilityHint(Theme.ringName[r])
                         }
-                    } header: {
-                        OrbitTint.header(r, count: part.count)
                     }
+                    .listSectionSeparator(.hidden)
                 }
             }
             Section {
@@ -86,6 +89,9 @@ struct TaskListView: View {
                 Label("Irgendwann", systemImage: "tray")
             }
         }
+        #if os(iOS)
+        .listStyle(.plain)
+        #endif
         .overlay {
             if list.isEmpty {
                 if query.isEmpty { ContentUnavailableView("Keine Aufgaben", systemImage: "checklist", description: Text("Mit + legst du eine neue an.")) }
@@ -163,6 +169,8 @@ struct TaskListView: View {
 /// One task, like a row in Apple's Reminders: round check, title, quiet details below.
 struct TaskRow: View {
     @Environment(\.modelContext) private var ctx
+    /// set on an orbit band: all text and marks in this one colour
+    @Environment(\.bandInk) private var band
     let task: PlanTask
     let select: (Selection) -> Void
 
@@ -182,7 +190,7 @@ struct TaskRow: View {
             Button { withAnimation { Actions.toggle(task, in: ctx) } } label: {
                 Image(systemName: task.done ? "checkmark.circle.fill" : "circle")
                     .font(.title3)
-                    .foregroundStyle(task.done ? Theme.area(task.area) : (task.prio < 4 ? Theme.prio(task.prio) : Color.secondary))
+                    .foregroundStyle(band.map { AnyShapeStyle($0) } ?? AnyShapeStyle(task.done ? Theme.area(task.area) : (task.prio < 4 ? Theme.prio(task.prio) : Color.secondary)))
             }
             .buttonStyle(.borderless)
             .accessibilityLabel(task.done ? "Wieder öffnen" : "Erledigt")
@@ -190,16 +198,18 @@ struct TaskRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     if task.prio < 4 {
-                        Text(String(repeating: "!", count: 4 - task.prio)).fontWeight(.semibold).foregroundStyle(Theme.prio(task.prio))
+                        Text(String(repeating: "!", count: 4 - task.prio)).fontWeight(.bold).foregroundStyle(band ?? Theme.prio(task.prio))
                     }
                     Text(task.title)
-                        .foregroundStyle(task.done ? .secondary : .primary)
+                        .foregroundStyle(band.map { AnyShapeStyle($0) } ?? AnyShapeStyle(task.done ? .secondary : .primary))
                 }
                 if !meta.isEmpty {
-                    Text(meta).font(.subheadline).foregroundStyle(late ? Theme.ember : .secondary)
+                    Text(meta).font(.subheadline)
+                        .fontWeight(band != nil && late ? .semibold : nil)
+                        .foregroundStyle(band.map { AnyShapeStyle($0.opacity(0.78)) } ?? AnyShapeStyle(late ? Theme.ember : .secondary))
                 }
                 if !task.labels.isEmpty {
-                    Text(task.labels.map { "@" + $0 }.joined(separator: " ")).font(.subheadline).foregroundStyle(Theme.area(task.area))
+                    Text(task.labels.map { "@" + $0 }.joined(separator: " ")).font(.subheadline).foregroundStyle(band?.opacity(0.78) ?? Theme.area(task.area))
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -207,10 +217,10 @@ struct TaskRow: View {
             .onTapGesture { select(.task(task.uid)) }
 
             if task.timerStart != nil {
-                Image(systemName: "stopwatch").foregroundStyle(Theme.ember)
+                Image(systemName: "stopwatch").foregroundStyle(band ?? Theme.ember)
             }
             if !task.done && task.inCircle && task.repeatRule == nil {
-                Image(systemName: "circle.circle.fill").font(.footnote).foregroundStyle(Theme.area(task.area).opacity(0.6))
+                Image(systemName: "circle.circle.fill").font(.footnote).foregroundStyle((band ?? Theme.area(task.area)).opacity(0.6))
                     .accessibilityLabel("Im Kreis")
             }
         }
@@ -314,38 +324,18 @@ struct TimeView: View {
     }
 }
 
-/// The colours of the orbits (OrbitView) for the task list: a planet dot and title per section,
-/// a faint veil of the orbit colour behind its rows. Text colours are darkened in light mode,
-/// so sun yellow is never text on a light ground.
+/// The colours of the orbits (OrbitView) for the task list: each orbit is a full band of its colour.
 enum OrbitTint {
-    static let names = ["Jetzt", "Heute", "Diese Woche", "Später"]
-    /// the pure orbit colours, as in the orbit view
+    /// the strong orbit colours, as in the orbit view
     static let pure: [Color] = [Theme.sun, Theme.ember, Theme.berry, Color(hex: 0x9AA3BD)]
-    /// readable as text: light mode / dark mode
-    static let text: [Color] = [Color(light: 0x8A6400, dark: 0xFFC93C), Color(light: 0xB8521F, dark: 0xF0915E),
-                                Color(light: 0x8E3B66, dark: 0xDE9DBE), Color(light: 0x56607E, dark: 0xB4BCD3)]
+    /// text on the band: ink on sun, ember and grey-blue, paper on berry
+    static let ink: [Color] = [Theme.ink, Theme.ink, Theme.paper, Theme.ink]
+}
 
-    static func header(_ r: Int, count: Int) -> some View {
-        HStack(spacing: 7) {
-            Circle().fill(pure[r])
-                .frame(width: 9, height: 9)
-                .shadow(color: pure[r].opacity(0.6), radius: r == 0 ? 3 : 0)
-            Text("\(count)").foregroundStyle(text[r]).monospacedDigit()   // no ring names on screen (Stefan, 9.12.2026)
-        }
-        .font(.subheadline.weight(.semibold))
-        .textCase(nil)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(names[r]), \(count) Aufgaben")
-    }
-
-    static func row(_ r: Int) -> some View {
-        ZStack {
-            #if os(iOS)
-            Color(uiColor: .secondarySystemGroupedBackground)
-            #else
-            Color(nsColor: .controlBackgroundColor)
-            #endif
-            pure[r].opacity(r == 0 ? 0.14 : 0.11)
-        }
+private struct BandInkKey: EnvironmentKey { static let defaultValue: Color? = nil }
+extension EnvironmentValues {
+    var bandInk: Color? {
+        get { self[BandInkKey.self] }
+        set { self[BandInkKey.self] = newValue }
     }
 }
