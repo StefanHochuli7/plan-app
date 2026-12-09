@@ -332,8 +332,12 @@ Formular mit «Fertig». Abschnitte in dieser Reihenfolge:
 
 ### Zeit
 
-- Segment Heute / Woche / Monat.
-- «Total», darunter «Nach Aufgabe» absteigend.
+Datei `Plan/TimeView.swift` (Swift Charts).
+- Segment Heute / Woche / Monat (gemerkt in `timeRange`: 0, 1, 2).
+- «Total» gross (40 pt, gerundet, halbfett).
+- Woche und Monat: darunter ein Säulendiagramm je Tag (Woche Mo–So, Monat jeder Tag des Monats, Achse beschriftet bei 1, 8, 15, 22, 29). Farbe Glut, abgerundet (Radius 6 bzw. 3), Tage in der Zukunft blass (15 %). Höhe 170 pt. Rasterlinien fein gestrichelt bei halben oder ganzen Stunden, Beschriftung «30 Min», «1 Std».
+- Antippen oder Hover auf eine Säule zeigt Tag und Dauer in einem Schild darüber; die anderen Säulen werden blasser.
+- «Nach Aufgabe»: waagrechte Balken (Glut mit Verlauf, 14 pt hoch, rund), längste zuerst, Titel darüber, Dauer am Balkenende. Leer: «Keine Zeit erfasst.»
 
 ### Live Activity «Fokus» (nur iPhone)
 

@@ -11,6 +11,20 @@ import SwiftData
     t.body = "- Trix\n- Seife\n- Zahnbürste"
     t.inCircle = true
     c.mainContext.insert(t)
+    // a few weeks of tracked time for the "Zeit" charts
+    let demo: [(String, [String], [Int])] = [
+        ("Hypnose Protokoll Tool", ["hypnose", "dev"], [95, 40, 0, 120, 60, 30, 0]),
+        ("Übersetzungen", ["hypnose"], [30, 0, 45, 0, 25, 0, 0]),
+        ("Fotobuch gestalten", ["familie"], [0, 50, 0, 20, 0, 90, 40]),
+        ("Einkauf planen", [], [15, 10, 20, 0, 15, 30, 10]),
+    ]
+    for (title, labels, mins) in demo {
+        let d = PlanTask(title: title, area: .privat); d.labels = labels; c.mainContext.insert(d)
+        for back in 0..<28 {
+            let m = mins[back % 7]; guard m > 0 else { continue }
+            c.mainContext.insert(TimeEntry(task: d, day: Day.add(Day.today(), -back), minutes: m - back % 3 * 5, how: "stoppuhr"))
+        }
+    }
     try? c.mainContext.save()
     func shot(_ v: some View, _ name: String, _ size: NSSize) {
         let host = NSHostingView(rootView: v.modelContainer(c).frame(width: size.width, height: size.height))
@@ -26,5 +40,9 @@ import SwiftData
     }
     shot(TaskDetailView(uid: t.uid, close: {}), "mac-details.png", NSSize(width: 400, height: 640))
     shot(NewEntrySheet(area: .privat), "mac-neu.png", NSSize(width: 440, height: 320))
+    UserDefaults.standard.set(1, forKey: "timeRange")
+    shot(NavigationStack { TimeView(area: .privat) }, "mac-zeit-woche.png", NSSize(width: 560, height: 820))
+    UserDefaults.standard.set(2, forKey: "timeRange")
+    shot(NavigationStack { TimeView(area: .privat) }, "mac-zeit-monat.png", NSSize(width: 560, height: 820))
 }
 MainActor.assumeIsolated { run() }

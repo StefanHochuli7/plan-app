@@ -376,50 +376,6 @@ struct DoneListView: View {
     }
 }
 
-/// "Zeit": tracked time per task for today, this week, this month.
-struct TimeView: View {
-    @Query private var entries: [TimeEntry]
-    let area: Area
-    @AppStorage("timeRange") private var range = 0
-    struct Row: Identifiable { let id: String; let title: String; let min: Int }
-
-    var body: some View {
-        let t = Day.today()
-        let from: String = {
-            switch range {
-            case 1: var d = t; while Day.isoWeekday(d) != 1 { d = Day.add(d, -1) }; return d
-            case 2: return String(t.prefix(8)) + "01"
-            default: return t
-            }
-        }()
-        let list = entries.filter { $0.areaRaw == area.rawValue && $0.day >= from && $0.day <= t }
-        let byTask = Dictionary(grouping: list, by: \.taskUID)
-            .map { Row(id: $0.key, title: $0.value.first?.title ?? "", min: $0.value.reduce(0) { $0 + $1.minutes }) }
-            .sorted { $0.min > $1.min }
-        let total = list.reduce(0) { $0 + $1.minutes }
-        List {
-            Section {
-                Picker("Zeitraum", selection: $range) {
-                    Text("Heute").tag(0); Text("Woche").tag(1); Text("Monat").tag(2)
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-            }
-            .listRowBackground(Color.clear)
-            Section {
-                LabeledContent("Total") { Text(Dur.text(total)).monospacedDigit().fontWeight(.semibold) }
-            }
-            Section("Nach Aufgabe") {
-                ForEach(byTask) { e in
-                    LabeledContent(e.title) { Text(Dur.text(e.min)).monospacedDigit() }
-                }
-                if byTask.isEmpty { Text("Keine Zeit erfasst.").foregroundStyle(.secondary) }
-            }
-        }
-        .navigationTitle("Zeit")
-    }
-}
-
 /// The colours of the orbits (OrbitView) for the task list: each orbit is a full band of its colour.
 enum OrbitTint {
     /// the strong orbit colours, as in the orbit view

@@ -37,7 +37,8 @@ Bereits vorhandene Einträge (gleiche ID) werden übersprungen. Persönliche Exp
 | `OrbitView.swift` | Orbit (iPhone, iPad, Mac): Bahnen, Planeten, Ziehen, Zeitvorschau, Eingabe mit Farbwahl |
 | `RootView.swift` | Tabs bzw. Seitenleiste, Werkzeugleiste, Blatt «Neu», Stoppuhr-Leiste |
 | `FocusActivity.swift` | Live Activity «Fokus» starten, nachführen, Knöpfe |
-| `BacklogView.swift` | Aufgabenliste: Farbbänder, Halten und Ziehen, Suche, Filter, Ansichten; Farbpunkte; Erledigt; Zeit |
+| `BacklogView.swift` | Aufgabenliste: Farbbänder, Halten und Ziehen, Suche, Filter, Ansichten; Farbpunkte; Erledigt |
+| `TimeView.swift` | Zeit: Total, Säulen je Tag, Balken je Aufgabe (Swift Charts) |
 | `ScheduleView.swift` | Zeitplan des Tages |
 | `DetailViews.swift` | Aufgabe und Termin bearbeiten |
 | `Notifications.swift` | Lokale Erinnerungen (nächste 60) |
