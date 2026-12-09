@@ -49,8 +49,13 @@ private struct Planet: Identifiable {
     let p: CGPoint
     let d: CGFloat
     var label: CGRect?
+    /// 0...1, a label fades in after it appears or moves
+    var fade: Double = 1
     var id: String { item.id }
 }
+
+/// A label's place, kept from frame to frame so labels do not jump (Stefan, 9.12.2026: «flackern»).
+private struct LabelSpot { var side: Int; var w: CGFloat; var since: Double }
 
 /// The last drawn frame, for hit testing (a reference, so drawing never changes view state).
 private final class OrbitFrame {
@@ -58,6 +63,39 @@ private final class OrbitFrame {
     var c: CGPoint = .zero
     var s: CGFloat = 1
     var sunID: String?
+    /// where each label stood last frame (side 0 right, 1 left, 2 above, 3 below; -1 hidden) and since when
+    var labels: [String: LabelSpot] = [:]
+    #if DEBUG
+    /// -labelStats YES: counts label changes (place, width, shown) to measure flicker
+    var statPrev: [String: String] = [:]
+    var statSince: [String: Double] = [:]
+    var statShort = 0
+    var statChanges = 0
+    var statFrames = 0
+    var statStart = 0.0
+    func countLabels(_ planets: [Planet]) {
+        guard UserDefaults.standard.bool(forKey: "labelStats") else { return }
+        let now = Date().timeIntervalSinceReferenceDate
+        if statStart == 0 { statStart = now }
+        var cur: [String: String] = [:]
+        for p in planets {
+            guard let r = p.label else { cur[p.id] = "-"; continue }
+            let side = r.minX > p.p.x ? "R" : (r.maxX < p.p.x ? "L" : (r.midY < p.p.y ? "A" : "B"))
+            cur[p.id] = side + "\(Int(r.width))"
+        }
+        for (id, v) in cur where statPrev[id] != nil && statPrev[id] != v {
+            statChanges += 1
+            if now - (statSince[id] ?? 0) < 0.5 { statShort += 1 }   // the state before lasted under 0.5 s: flicker
+            statSince[id] = now
+        }
+        statPrev = cur
+        statFrames += 1
+        if now - statStart >= 20 {
+            print("LABELSTATS frames=\(statFrames) changes=\(statChanges) flicker=\(statShort) labels=\(cur.values.filter { $0 != "-" }.count)/\(cur.count)")
+            statChanges = 0; statShort = 0; statFrames = 0; statStart = now
+        }
+    }
+    #endif
 }
 
 struct OrbitPane: View {
@@ -287,8 +325,11 @@ struct OrbitPane: View {
         let c = CGPoint(x: size.width / 2, y: size.height / 2)
         O.squash = ((size.height / 2 - 30) / (194 * s)).clamped(to: 0.78...0.98)
         let sun = sunItem(items)
-        let lay = layout(items: items, sunID: sun?.id, widths: widths, size: size, c: c, s: s, t: t)
+        let lay = layout(items: items, sunID: sun?.id, widths: widths, size: size, c: c, s: s, t: t, fade: !(reduceMotion || lift != nil || spinning))
         frame.planets = lay.planets; frame.c = c; frame.s = s; frame.sunID = sun?.id
+        #if DEBUG
+        frame.countLabels(lay.planets)
+        #endif
         let target = lift.map { targetRing($0.loc) }
         return ZStack(alignment: .topLeading) {
             ForEach(1..<4, id: \.self) { k in orbit(k, c: c, s: s, lit: target == k) }
@@ -316,7 +357,7 @@ struct OrbitPane: View {
 
     private struct Layout { var planets: [Planet]; var more: [Int: Int] }
 
-    private func layout(items: [RadarItem], sunID: String?, widths: [String: CGFloat], size: CGSize, c: CGPoint, s: CGFloat, t: Double) -> Layout {
+    private func layout(items: [RadarItem], sunID: String?, widths: [String: CGFloat], size: CGSize, c: CGPoint, s: CGFloat, t: Double, fade: Bool) -> Layout {
         var planets: [Planet] = []
         var more: [Int: Int] = [:]
         // ring 0: the other "now" tasks circle the sun on the yellow ring (Stefan, 9.12.2026)
@@ -333,35 +374,79 @@ struct OrbitPane: View {
                 planets.append(Planet(item: it, ring: k, p: p, d: O.dot[k] * s))
             }
         }
-        // labels: most urgent first, each at the first free place beside its planet
+        // labels: each keeps its place while that stays free (no jumping back and forth);
+        // only labels without a valid place look for a new one, most urgent first
         let bounds = CGRect(origin: .zero, size: size).insetBy(dx: 6, dy: 4)
         var taken: [CGRect] = planets.map { CGRect(x: $0.p.x - $0.d / 2 - 2, y: $0.p.y - $0.d / 2 - 2, width: $0.d + 4, height: $0.d + 4) }
+        var mine: [String: Int] = [:]       // planet -> index of its label in taken
         let sr = (O.sunR + 4) * s     // labels keep off the sun (a disc, so the corners stay free for the yellow ring)
         func onSun(_ r: CGRect) -> Bool {
             hypot(c.x - c.x.clamped(to: r.minX...r.maxX), c.y - c.y.clamped(to: r.minY...r.maxY)) < sr
         }
-        let order = planets.indices.sorted { (planets[$0].ring, planets[$0].item.rho) < (planets[$1].ring, planets[$1].item.rho) }
-        for i in order {
-            let pl = planets[i]
-            let full = min(O.labelMaxW, widths[pl.id] ?? 60) + 2
-            // full width first, then shorter (the title is then cut with "…")
-            let tries = [full, min(full, 96), min(full, 64)].reduce(into: [CGFloat]()) { if !$0.contains($1) { $0.append($1) } }
-            search: for w in tries {
-                let h = O.labelH
-                let gap: CGFloat = 5, half = pl.d / 2
-                let right = CGRect(x: pl.p.x + half + gap, y: pl.p.y - h / 2, width: w, height: h)
-                let left = CGRect(x: pl.p.x - half - gap - w, y: pl.p.y - h / 2, width: w, height: h)
-                let above = CGRect(x: pl.p.x - w / 2, y: pl.p.y - half - 2 - h, width: w, height: h)
-                let below = CGRect(x: pl.p.x - w / 2, y: pl.p.y + half + 2, width: w, height: h)
-                let outward = pl.p.x >= c.x ? [right, left] : [left, right]
-                let vertical = pl.p.y >= c.y ? [below, above] : [above, below]
-                for r in outward + vertical where bounds.contains(r) && !onSun(r) && !taken.contains(where: { $0.intersects(r) }) {
-                    planets[i].label = r
-                    taken.append(r.insetBy(dx: -3, dy: -1))
-                    break search
-                }
+        func rect(_ pl: Planet, _ side: Int, _ w: CGFloat) -> CGRect {
+            let h = O.labelH, gap: CGFloat = 5, half = pl.d / 2
+            switch side {
+            case 0: return CGRect(x: pl.p.x + half + gap, y: pl.p.y - h / 2, width: w, height: h)
+            case 1: return CGRect(x: pl.p.x - half - gap - w, y: pl.p.y - h / 2, width: w, height: h)
+            case 2: return CGRect(x: pl.p.x - w / 2, y: pl.p.y - half - 2 - h, width: w, height: h)
+            default: return CGRect(x: pl.p.x - w / 2, y: pl.p.y + half + 2, width: w, height: h)
             }
         }
+        func free(_ r: CGRect, except: Int? = nil) -> Bool {
+            bounds.contains(r) && !onSun(r) && !taken.indices.contains { $0 != except && taken[$0].intersects(r) }
+        }
+        func put(_ i: Int, _ r: CGRect) {
+            planets[i].label = r
+            mine[planets[i].id] = taken.count
+            taken.append(r.insetBy(dx: -3, dy: -1))
+        }
+        let now = Date().timeIntervalSinceReferenceDate
+        let hold = 1.0          // a hidden label stays hidden at least this long; a shortened one stays short
+        var spots = frame.labels.filter { id, _ in planets.contains { $0.id == id } }
+        let order = planets.indices.sorted { (planets[$0].ring, planets[$0].item.rho) < (planets[$1].ring, planets[$1].item.rho) }
+        func full(_ pl: Planet) -> CGFloat { min(O.labelMaxW, widths[pl.id] ?? 60) + 2 }
+        // 1. keep: a label whose place is still free stays there
+        for i in order {
+            if let m = spots[planets[i].id], m.side >= 0 {
+                let r = rect(planets[i], m.side, min(m.w, full(planets[i])))
+                if free(r) { put(i, r) }
+            }
+        }
+        // 2. find: labels that lost their place (or never had one) take the first free place
+        for i in order where planets[i].label == nil {
+            let pl = planets[i]
+            if let m = spots[pl.id], m.side < 0, now - m.since < hold { continue }
+            let f = full(pl)
+            // full width first, then shorter (the title is then cut with "…")
+            let tries = [f, min(f, 96), min(f, 64)].reduce(into: [CGFloat]()) { if !$0.contains($1) { $0.append($1) } }
+            let outward = pl.p.x >= c.x ? [0, 1] : [1, 0]
+            let vertical = pl.p.y >= c.y ? [3, 2] : [2, 3]
+            search: for w in tries {
+                for side in outward + vertical {
+                    let r = rect(pl, side, w)
+                    if free(r) { put(i, r); spots[pl.id] = LabelSpot(side: side, w: w, since: now); break search }
+                }
+            }
+            if planets[i].label == nil, (spots[pl.id]?.side ?? 0) >= 0 { spots[pl.id] = LabelSpot(side: -1, w: 0, since: now) }
+        }
+        // 3. grow: a shortened label gets its full width back on the same side once that has room
+        for i in order {
+            let pl = planets[i]
+            guard pl.label != nil, let m = spots[pl.id], m.w < full(pl), now - m.since >= hold, let k = mine[pl.id] else { continue }
+            let r = rect(pl, m.side, full(pl))
+            if free(r, except: k) {
+                planets[i].label = r
+                taken[k] = r.insetBy(dx: -3, dy: -1)
+                spots[pl.id] = LabelSpot(side: m.side, w: full(pl), since: m.since)
+            }
+        }
+        // a label fades in over 0.25 s where it newly appears or moves (only while the sky moves)
+        if fade {
+            for i in planets.indices where planets[i].label != nil {
+                if let m = spots[planets[i].id] { planets[i].fade = min(1, max(0, (now - m.since) / 0.25)) }
+            }
+        }
+        frame.labels = spots
         return Layout(planets: planets, more: more)
     }
 
@@ -460,7 +545,7 @@ struct OrbitPane: View {
         .foregroundStyle(.white.opacity(hoverID == p.id ? 1 : (p.ring == 3 ? 0.72 : 0.9)))
         .underline(hoverID == p.id)
         .frame(width: r.width, height: r.height, alignment: r.midX < p.p.x ? .trailing : (r.minX > p.p.x ? .leading : .center))
-        .opacity(mine ? 0 : (dim ? 0.3 : 1))
+        .opacity(mine ? 0 : (dim ? 0.3 : 1) * p.fade)
         .position(x: r.midX, y: r.midY)
         .allowsHitTesting(false)
         .accessibilityElement()

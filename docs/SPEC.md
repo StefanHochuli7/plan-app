@@ -160,6 +160,8 @@ Datei `Plan/OrbitView.swift`. Gilt für iPhone, iPad und Mac. Was auf iPad und M
 - **Beschriftung:** Titel in 11 pt, höchstens 150 pt breit, sonst mit «…» gekürzt.
   - Platzsuche: rechts/links (nach aussen zuerst), dann oben/unten. Dringendste zuerst.
   - Keine Überlappung, auch nicht mit der Sonne (Scheibe mit Radius 52 pt). Ohne freien Platz bleibt der Planet ohne Titel.
+  - **Ruhige Beschriftung** (Stefan, 9.12.2026: «flackern»): Jede Beschriftung behält ihren Platz (Seite und Breite), solange er frei bleibt (`LabelSpot` in `OrbitFrame.labels`, von Bild zu Bild gemerkt). Nur Beschriftungen ohne gültigen Platz suchen neu, Dringendste zuerst. Eine ausgeblendete Beschriftung bleibt mindestens 1 s aus; eine gekürzte bekommt ihre volle Breite auf derselben Seite erst zurück, wenn sie seit 1 s steht und dort Platz ist. Neu erscheinende oder verschobene Beschriftungen blenden in 0.25 s ein (nicht bei «Bewegung reduzieren» und beim Ziehen).
+  - Debug-Messung: Startargument `-labelStats YES` schreibt alle 20 s die Zahl der Beschriftungswechsel in die Konsole (`LABELSTATS`).
   - Datierte Titel tragen ein Uhr- bzw. Kalender-Symbol.
 - **Höchstens 8 / 10 / 14 / 18 Planeten** pro Bahn (Bahn 0 bis 3). Der Rest erscheint als Chip «● + n» unten. Antippen öffnet die Liste dieser Bahn als Blatt, Titel = Farbpunkt.
 - Die Planeten kreisen langsam: 240 / 360 / 540 / 720 s pro Umlauf (Bahn 0 bis 3). Benachbarte Bahnen laufen gegenläufig: Bahn 0 (Sonne) und Bahn 2 (Beere) im Uhrzeigersinn, Bahn 1 (Glut) und Bahn 3 (Grau-Blau) gegen den Uhrzeigersinn (`O.dir = [-1, 1, -1, 1]`). Startwinkel `[0.5, -0.35, 0.9, 2.2]`. Bei «Bewegung reduzieren» steht alles still.
