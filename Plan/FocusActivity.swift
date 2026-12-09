@@ -1,0 +1,102 @@
+// Keeps the Live Activity «Fokus» (lock screen, Dynamic Island) in step with the stopwatch.
+// iPhone only; on the Mac every call does nothing.
+import Foundation
+import SwiftData
+#if os(iOS)
+import ActivityKit
+#endif
+
+@MainActor
+enum FocusActivity {
+    /// task paused from the lock screen: its activity stays, with the time frozen
+    static var pausedUID: String?
+    static var pausedSeconds: Double = 0
+
+    /// Called once at app start: the lock-screen buttons run here, in the app's process.
+    static func install(_ container: ModelContainer) {
+        #if os(iOS)
+        PlanActivityBridge.handler = { cmd, id in handle(cmd, id, ctx: container.mainContext) }
+        #endif
+    }
+
+    /// Start, update or end the activity to match the running stopwatch.
+    static func refresh(_ ctx: ModelContext) {
+        #if os(iOS)
+        guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        let running = (try? ctx.fetch(FetchDescriptor<PlanTask>(predicate: #Predicate { $0.timerStart != nil })))?.first
+        let shown: PlanTask?
+        var paused: Double?
+        if let r = running {
+            shown = r
+            pausedUID = nil
+        } else if let p = pausedUID, let t = Actions.task(uid: p, in: ctx), !t.done {
+            shown = t
+            paused = pausedSeconds
+        } else {
+            shown = nil
+            pausedUID = nil
+        }
+        let current = Activity<PlanActivityAttributes>.activities
+        guard let t = shown else {
+            for a in current { Task { await a.end(nil, dismissalPolicy: .immediate) } }
+            return
+        }
+        let state = content(t, paused: paused, ctx: ctx)
+        var found = false
+        for a in current {
+            if a.attributes.taskID == t.uid && !found {
+                found = true
+                Task { await a.update(ActivityContent(state: state, staleDate: nil)) }
+            } else {
+                Task { await a.end(nil, dismissalPolicy: .immediate) }
+            }
+        }
+        if !found {
+            _ = try? Activity.request(attributes: PlanActivityAttributes(taskID: t.uid),
+                                      content: ActivityContent(state: state, staleDate: nil), pushType: nil)
+        }
+        #endif
+    }
+
+    #if os(iOS)
+    private static func content(_ t: PlanTask, paused: Double?, ctx: ModelContext) -> PlanActivityAttributes.ContentState {
+        let before = Double(Actions.spent(t, in: ctx) * 60)
+        let since = (t.timerStart ?? Date()).addingTimeInterval(-before)
+        let all = (try? ctx.fetch(FetchDescriptor<PlanTask>(predicate: #Predicate { !$0.done }))) ?? []
+        let items = radarItems(tasks: all, appts: [], area: t.area, now: Date())
+        let next = items.first { $0.id != t.uid }?.title
+        let ring = items.first { $0.id == t.uid }?.ring ?? 0
+        return .init(title: t.title, since: since, pausedAt: paused, estimateMin: t.estimate, next: next, ring: ring)
+    }
+
+    private static func handle(_ cmd: PlanActivityCommand, _ id: String, ctx: ModelContext) {
+        guard let t = Actions.task(uid: id, in: ctx) else { refresh(ctx); return }
+        switch cmd {
+        case .done:
+            pausedUID = nil
+            if !t.done { Actions.toggle(t, in: ctx) }
+        case .pause:
+            let before = Double(Actions.spent(t, in: ctx) * 60)
+            let run = t.timerStart.map { Date().timeIntervalSince($0) } ?? 0
+            pausedSeconds = before + run
+            pausedUID = t.uid
+            Actions.stopTimer(t, in: ctx)
+        case .resume:
+            pausedUID = nil
+            let all = (try? ctx.fetch(FetchDescriptor<PlanTask>())) ?? []
+            Actions.startTimer(t, all: all, in: ctx)
+        case .later:
+            pausedUID = nil
+            Actions.stopTimer(t, in: ctx)
+            if t.due != nil {
+                Actions.postpone(t, .tomorrow, in: ctx)
+            } else {
+                let all = (try? ctx.fetch(FetchDescriptor<PlanTask>())) ?? []
+                shiftRing(t.uid, by: 1, tasks: all)
+            }
+        }
+        try? ctx.save()
+        refresh(ctx)
+    }
+    #endif
+}

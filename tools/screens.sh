@@ -23,7 +23,8 @@ shot() { name="$1"; shift
   xcrun simctl launch --terminate-running-process "$S" ch.stefanhochuli.plan -noCloud YES -area privat "$@" >/dev/null
   sleep 4; xcrun simctl io "$S" screenshot "docs/screens/$name.png" >/dev/null 2>&1; echo "docs/screens/$name.png"; }
 shot iphone-kreis -pane kreis
-shot iphone-kreis-lupe -pane kreis -demoLens YES
-shot iphone-kreis-ziehen -pane kreis -demoDrag 0 -demoDragTo 2
+shot iphone-kreis-ziehen -pane kreis -demoOrbitDrag 1 -demoDragTo 2
+shot iphone-kreis-vorschau -pane kreis -demoAhead 72
+# Live Activity: -demoTimer <Titel> startet die Stoppuhr; dann Home bzw. Sperren und von Hand fotografieren
 shot iphone-aufgaben -pane aufgaben
 shot iphone-heute -pane heute

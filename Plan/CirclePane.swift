@@ -200,11 +200,17 @@ struct CirclePane: View {
     }
 
     var body: some View {
+        #if os(iOS)
+        if wide { lens } else { OrbitPane(select: select) }
+        #else
+        lens
+        #endif
+    }
+
+    private var lens: some View {
         TimelineView(.periodic(from: .now, by: 60)) { tl in
             let items = radarItems(tasks: tasks, appts: appts, area: area, now: tl.date)
-            Group {
-                if wide { wideLayout(items) } else { narrowLayout(items) }
-            }
+            wideLayout(items)
         }
         .safeAreaInset(edge: .bottom) { RunningTimer(select: select) }
         .navigationTitle("Kreis")
@@ -234,30 +240,6 @@ struct CirclePane: View {
         }
         .pickerStyle(.segmented)
         .labelsHidden()
-    }
-
-    private func narrowLayout(_ items: [RadarItem]) -> some View {
-        List {
-            Section {
-                LensCircle(items: items, select: select)
-                    .frame(maxWidth: .infinity)
-                    .listRowInsets(EdgeInsets(top: 4, leading: 8, bottom: 4, trailing: 8))
-            } footer: {
-                hint.frame(maxWidth: .infinity).multilineTextAlignment(.center)
-            }
-            .listRowBackground(Color.clear)
-            Section {
-                filterBar
-                    .listRowInsets(EdgeInsets())
-                    .listRowBackground(Color.clear)
-            }
-            RingList(items: items, only: ring, select: select)
-        }
-        #if os(iOS)
-        .listSectionSpacing(.compact)
-        #endif
-        .contentMargins(.top, 4, for: .scrollContent)
-        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
 
     private func wideLayout(_ items: [RadarItem]) -> some View {

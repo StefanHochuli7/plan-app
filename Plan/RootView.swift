@@ -71,9 +71,9 @@ struct RootView: View {
         .sheet(isPresented: $adding) { NewEntrySheet(area: area) }
         .modifier(ImportSheet(isPresented: $importing))
         .onChange(of: phase) { _, p in
-            if p == .active { Actions.tidy(in: ctx); Notifications.reschedule(ctx) }
+            if p == .active { Actions.tidy(in: ctx); Notifications.reschedule(ctx); FocusActivity.refresh(ctx) }
         }
-        .onAppear { Actions.tidy(in: ctx); Notifications.reschedule(ctx) }
+        .onAppear { Actions.tidy(in: ctx); Notifications.reschedule(ctx); FocusActivity.refresh(ctx) }
     }
 
     // MARK: Mac and iPad
@@ -107,7 +107,8 @@ struct RootView: View {
         TabView(selection: $paneRaw) {
             ForEach(Pane.allCases) { p in
                 NavigationStack {
-                    paneView(p).toolbar { toolbar }
+                    // Orbit brings its own header (area and date)
+                    if p == .kreis { paneView(p) } else { paneView(p).toolbar { toolbar } }
                 }
                 .tabItem { Label(p.title, systemImage: p.symbol) }
                 .tag(p.rawValue)

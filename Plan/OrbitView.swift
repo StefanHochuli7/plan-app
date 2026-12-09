@@ -1,0 +1,585 @@
+#if os(iOS)
+import SwiftUI
+import SwiftData
+import UIKit
+
+// «Orbit», the circle on the iPhone: a night sky in ink. The sun in the middle is the task of now.
+// Every other task is a planet on its orbit: Heute (glow), Woche (berry), Später (grey-blue).
+// Planets circle slowly. Holding a planet lifts it, dragging it onto another orbit moves the task.
+// Dated tasks move by themselves (placed by time). Two fingers turning the sky preview the time ahead.
+
+private enum O {
+    static let rx: [CGFloat] = [0, 96, 140, 184]           // orbit radii (x), at a width of 400 pt
+    /// ry = 0.78 rx; on tall screens the orbits open up to use the height (set per frame)
+    @MainActor static var squash: CGFloat = 0.78
+    static let sunR: CGFloat = 48
+    static let dot: [CGFloat] = [0, 8, 7, 5.5]              // planet diameters
+    static let later = Color(hex: 0x9AA3BD)
+    static let color: [Color] = [Theme.sun, Theme.ember, Theme.berry, later]
+    static let orbitName = ["die Sonne (Jetzt)", "die Heute-Bahn", "die Wochen-Bahn", "die Später-Bahn"]
+    static let cap = [0, 10, 14, 18]                        // planets shown per orbit, the rest as "+ n"
+    static let period: [Double] = [0, 360, 540, 720]        // seconds per turn
+    static let base: [Double] = [0, -0.35, 0.9, 2.2]        // start angle per orbit
+    static let labelFont = UIFont.systemFont(ofSize: 11, weight: .medium)
+    static let labelH: CGFloat = 16
+    static let labelMaxW: CGFloat = 150
+    /// rho (0 = now … 1 = far) to an orbit radius, so dated tasks drift inward between the orbits
+    static func radius(_ rho: Double) -> CGFloat {
+        let k: [(Double, CGFloat)] = [(0, 0), (0.26, 70), (0.385, 96), (0.635, 140), (0.87, 184), (1.0, 194)]
+        for i in 1..<k.count where rho <= k[i].0 {
+            let (a, ra) = k[i - 1], (b, rb) = k[i]
+            return ra + (rb - ra) * CGFloat((rho - a) / (b - a))
+        }
+        return k.last!.1
+    }
+}
+
+/// One planet as drawn in a frame.
+private struct Planet: Identifiable {
+    let item: RadarItem
+    let ring: Int
+    let p: CGPoint
+    let d: CGFloat
+    var label: CGRect?
+    var id: String { item.id }
+}
+
+/// The last drawn frame, for hit testing (a reference, so drawing never changes view state).
+private final class OrbitFrame {
+    var planets: [Planet] = []
+    var c: CGPoint = .zero
+    var s: CGFloat = 1
+    var sunID: String?
+}
+
+struct OrbitPane: View {
+    @Query private var tasks: [PlanTask]
+    @Query private var appts: [Appointment]
+    @AppStorage("area") private var areaRaw = Area.arbeit.rawValue
+    @Environment(\.modelContext) private var ctx
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let select: (Selection) -> Void
+
+    @State private var frame = OrbitFrame()
+    @State private var lift: LiftState?
+    @State private var finger: CGPoint?
+    @State private var startedAt = Date.distantPast
+    @State private var token = 0
+    @State private var drops = 0
+    @State private var refused = 0
+    @State private var refusedNote = false
+    @State private var spin: Double = 0          // two-finger turn, radians
+    @State private var spinning = false
+    @State private var text = ""
+    @State private var listRing: RingSheet?
+    @FocusState private var typing: Bool
+
+    private var area: Area { Area(rawValue: areaRaw) ?? .arbeit }
+    /// one full turn previews a week
+    private var aheadHours: Double { max(0, spin) / (2 * .pi) * 24 * 7 }
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 60)) { tl in
+            let now = tl.date.addingTimeInterval(aheadHours * 3600)
+            let items = radarItems(tasks: tasks, appts: appts, area: area, now: now)
+            let widths = Dictionary(items.map { ($0.id, labelWidth($0.title)) }, uniquingKeysWith: { a, _ in a })
+            GeometryReader { geo in
+                TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion || lift != nil || spinning)) { anim in
+                    let t = (reduceMotion ? 0 : anim.date.timeIntervalSinceReferenceDate)
+                    sky(items: items, widths: widths, size: geo.size, t: t)
+                }
+            }
+            .background(SkyBackground())
+            .overlay(alignment: .top) { previewChip }
+        }
+        .safeAreaInset(edge: .bottom) { bottomBar }
+        .toolbar { ToolbarItem(placement: .principal) { eyebrows } }
+        .toolbarBackground(Theme.ink, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
+        .toolbarColorScheme(.dark, for: .navigationBar)
+        .navigationTitle("Kreis")
+        .navigationBarTitleDisplayMode(.inline)
+        .environment(\.colorScheme, .dark)
+        .sheet(item: $listRing) { r in ringSheet(r.ring) }
+        .sensoryFeedback(.impact(weight: .medium), trigger: lift?.id)
+        .sensoryFeedback(.success, trigger: drops)
+        .sensoryFeedback(.warning, trigger: refused)
+        .onAppear(perform: demo)
+    }
+
+    // MARK: header and footer
+
+    private var eyebrows: some View {
+        VStack(spacing: 1) {
+            Menu {
+                Picker("Bereich", selection: $areaRaw) {
+                    ForEach(Area.allCases) { a in Text(a.title).tag(a.rawValue) }
+                }
+            } label: {
+                HStack(spacing: 3) {
+                    Text(area.title.uppercased())
+                    Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold))
+                }
+                .font(.caption2.weight(.bold)).tracking(1.4)
+                .foregroundStyle(Theme.sun)
+            }
+            .accessibilityLabel("Bereich: \(area.title)")
+            Text(Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide)).uppercased())
+                .font(.caption2.weight(.medium)).tracking(1.2)
+                .foregroundStyle(.white.opacity(0.55))
+        }
+    }
+
+    @ViewBuilder private var previewChip: some View {
+        if aheadHours >= 1 {
+            Text("Vorschau: \(aheadText)")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 14).padding(.vertical, 7)
+                .timerBackground()
+                .padding(.top, 8)
+                .transition(.opacity)
+        }
+    }
+
+    private var aheadText: String {
+        let h = Int(aheadHours.rounded())
+        if h < 24 { return "in \(h) Std" }
+        let d = h / 24, r = h % 24
+        return r == 0 ? "in \(d) \(d == 1 ? "Tag" : "Tagen")" : "in \(d) \(d == 1 ? "Tag" : "Tagen") \(r) Std"
+    }
+
+    private var bottomBar: some View {
+        VStack(spacing: 10) {
+            if let l = lift {
+                hintChip(for: l)
+            } else if refusedNote {
+                Text("Aufgaben mit Datum wandern von selbst")
+                    .font(.footnote.weight(.semibold)).foregroundStyle(.white)
+                    .padding(.horizontal, 14).padding(.vertical, 8).timerBackground()
+            }
+            HStack(spacing: 10) {
+                Image(systemName: "sparkle").foregroundStyle(Theme.sun)
+                TextField("Was geht dir durch den Kopf?", text: $text)
+                    .focused($typing)
+                    .submitLabel(.done)
+                    .onSubmit(add)
+                    .foregroundStyle(.white)
+                if !text.isEmpty {
+                    Button(action: add) { Image(systemName: "arrow.up.circle.fill").font(.title2) }
+                        .foregroundStyle(Theme.sun)
+                        .accessibilityLabel("Hinzufügen")
+                }
+            }
+            .padding(.horizontal, 18).padding(.vertical, 13)
+            .timerBackground()
+        }
+        .padding(.horizontal, 16).padding(.bottom, 8)
+        .animation(.snappy, value: lift?.id)
+        .animation(.snappy, value: refusedNote)
+    }
+
+    private func hintChip(for l: LiftState) -> some View {
+        let target = targetRing(l.loc)
+        let current = ringOf(l.id)
+        let msg = target == current ? "Auf eine andere Bahn ziehen" : "Loslassen: auf \(O.orbitName[target])"
+        return HStack(spacing: 8) {
+            Circle().fill(O.color[target]).frame(width: 9, height: 9)
+            Text(msg)
+        }
+        .font(.footnote.weight(.semibold)).foregroundStyle(.white)
+        .padding(.horizontal, 14).padding(.vertical, 8)
+        .timerBackground()
+        .contentTransition(.opacity)
+    }
+
+    private func add() {
+        let s = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !s.isEmpty else { return }
+        Actions.addTask(s, area: area, in: ctx)
+        text = ""
+        typing = false
+    }
+
+    // MARK: the sky
+
+    private func scale(_ size: CGSize) -> CGFloat {
+        min(size.width / 400, size.height / 360).clamped(to: 0.7...1.6)
+    }
+
+    private func sky(items: [RadarItem], widths: [String: CGFloat], size: CGSize, t: Double) -> some View {
+        let s = scale(size)
+        let c = CGPoint(x: size.width / 2, y: size.height / 2)
+        O.squash = ((size.height / 2 - 30) / (194 * s)).clamped(to: 0.78...0.98)
+        let sun = sunItem(items)
+        let lay = layout(items: items, sunID: sun?.id, widths: widths, size: size, c: c, s: s, t: t)
+        frame.planets = lay.planets; frame.c = c; frame.s = s; frame.sunID = sun?.id
+        let target = lift.map { targetRing($0.loc) }
+        return ZStack(alignment: .topLeading) {
+            ForEach(1..<4, id: \.self) { k in orbit(k, c: c, s: s, lit: target == k) }
+            sunView(sun, extra: lay.moreNow, c: c, s: s, lit: target == 0, t: t)
+            ForEach(lay.planets) { p in planetView(p, dim: lift != nil && lift?.id != p.id) }
+            ForEach(lay.planets.filter { $0.label != nil }) { p in labelView(p, dim: lift != nil) }
+            if let l = lift { liftedView(l) }
+        }
+        .frame(width: size.width, height: size.height)
+        .contentShape(Rectangle())
+        .gesture(dragGesture)
+        .simultaneousGesture(spinGesture)
+        .overlay(alignment: .bottom) { moreRow(lay.more).padding(.bottom, 6) }
+    }
+
+    private func sunItem(_ items: [RadarItem]) -> RadarItem? {
+        items.first { $0.running } ?? items.first { $0.ring == 0 }
+    }
+
+    private struct Layout { var planets: [Planet]; var more: [Int: Int]; var moreNow: Int }
+
+    private func layout(items: [RadarItem], sunID: String?, widths: [String: CGFloat], size: CGSize, c: CGPoint, s: CGFloat, t: Double) -> Layout {
+        var planets: [Planet] = []
+        var more: [Int: Int] = [:]
+        let moreNow = items.filter { $0.ring == 0 && $0.id != sunID }.count
+        for k in 1...3 {
+            let all = items.filter { $0.ring == k && $0.id != sunID }
+            let shown = Array(all.prefix(O.cap[k])).sorted { $0.ang < $1.ang }
+            if all.count > shown.count { more[k] = all.count - shown.count }
+            let n = max(shown.count, 1)
+            let turn = O.period[k] > 0 ? t / O.period[k] * 2 * .pi : 0
+            for (i, it) in shown.enumerated() {
+                let a = O.base[k] + 2 * .pi * Double(i) / Double(n) - turn
+                let r = (it.dated ? O.radius(it.rho) : O.rx[k]) * s
+                let p = CGPoint(x: c.x + r * CGFloat(cos(a)), y: c.y + r * O.squash * CGFloat(sin(a)))
+                planets.append(Planet(item: it, ring: k, p: p, d: O.dot[k] * s))
+            }
+        }
+        // labels: most urgent first, each at the first free place beside its planet
+        let bounds = CGRect(origin: .zero, size: size).insetBy(dx: 6, dy: 4)
+        var taken: [CGRect] = planets.map { CGRect(x: $0.p.x - $0.d / 2 - 2, y: $0.p.y - $0.d / 2 - 2, width: $0.d + 4, height: $0.d + 4) }
+        let sr = (O.sunR + 10) * s
+        taken.append(CGRect(x: c.x - sr, y: c.y - sr, width: 2 * sr, height: 2 * sr))
+        if moreNow > 0 {   // the "+ n im Jetzt" chip under the sun
+            taken.append(CGRect(x: c.x - 62, y: c.y + O.sunR * s + 20 * s - 14, width: 124, height: 28))
+        }
+        let order = planets.indices.sorted { (planets[$0].ring, planets[$0].item.rho) < (planets[$1].ring, planets[$1].item.rho) }
+        for i in order {
+            let pl = planets[i]
+            let full = min(O.labelMaxW, widths[pl.id] ?? 60) + 2
+            // full width first, then shorter (the title is then cut with "…")
+            let tries = [full, min(full, 96), min(full, 64)].reduce(into: [CGFloat]()) { if !$0.contains($1) { $0.append($1) } }
+            search: for w in tries {
+                let h = O.labelH
+                let gap: CGFloat = 5, half = pl.d / 2
+                let right = CGRect(x: pl.p.x + half + gap, y: pl.p.y - h / 2, width: w, height: h)
+                let left = CGRect(x: pl.p.x - half - gap - w, y: pl.p.y - h / 2, width: w, height: h)
+                let above = CGRect(x: pl.p.x - w / 2, y: pl.p.y - half - 2 - h, width: w, height: h)
+                let below = CGRect(x: pl.p.x - w / 2, y: pl.p.y + half + 2, width: w, height: h)
+                let outward = pl.p.x >= c.x ? [right, left] : [left, right]
+                let vertical = pl.p.y >= c.y ? [below, above] : [above, below]
+                for r in outward + vertical where bounds.contains(r) && !taken.contains(where: { $0.intersects(r) }) {
+                    planets[i].label = r
+                    taken.append(r.insetBy(dx: -3, dy: -1))
+                    break search
+                }
+            }
+        }
+        return Layout(planets: planets, more: more, moreNow: moreNow)
+    }
+
+    private func labelWidth(_ s: String) -> CGFloat {
+        ceil((s as NSString).size(withAttributes: [.font: O.labelFont]).width)
+    }
+
+    // MARK: drawing
+
+    private func orbit(_ k: Int, c: CGPoint, s: CGFloat, lit: Bool) -> some View {
+        let w = O.rx[k] * 2 * s
+        return Ellipse()
+            .stroke(O.color[k].opacity(lit ? 1 : 0.5),
+                    style: StrokeStyle(lineWidth: lit ? 2 : 0.8, dash: lit ? [] : [2, 4]))
+            .shadow(color: lit ? O.color[k] : .clear, radius: 6)
+            .frame(width: w, height: w * O.squash)
+            .position(c)
+            .animation(.easeOut(duration: 0.15), value: lit)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+
+    private func sunView(_ it: RadarItem?, extra: Int, c: CGPoint, s: CGFloat, lit: Bool, t: Double) -> some View {
+        let r = O.sunR * s
+        return ZStack {
+            Circle().fill(Theme.sun.opacity(0.10)).frame(width: r * 3, height: r * 3).blur(radius: 18 * s)
+            Circle().stroke(Theme.sun.opacity(lit ? 0.95 : 0.35), lineWidth: lit ? 2 : 1).frame(width: (r + 9 * s) * 2, height: (r + 9 * s) * 2)
+            Circle()
+                .fill(RadialGradient(colors: [Theme.sun.mix(.white, 0.25), Theme.sun], center: .init(x: 0.4, y: 0.35),
+                                     startRadius: 0, endRadius: r))
+                .frame(width: r * 2, height: r * 2)
+                .shadow(color: Theme.sun.opacity(0.45), radius: 14 * s)
+            VStack(spacing: 2) {
+                if let it {
+                    Text(it.title)
+                        .font(.system(size: 12 * min(s, 1.2), weight: .semibold))
+                        .foregroundStyle(Theme.ink)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.85)
+                    if it.running, let start = runningStart(it.id) {
+                        Text(timerInterval: start...Date.distantFuture, countsDown: false)
+                            .font(.system(size: 10 * min(s, 1.2), weight: .semibold).monospacedDigit())
+                            .foregroundStyle(Theme.ink.opacity(0.7))
+                            .multilineTextAlignment(.center)
+                    } else if let tm = it.time {
+                        Text(tm).font(.system(size: 10 * min(s, 1.2), weight: .semibold).monospacedDigit())
+                            .foregroundStyle(Theme.ink.opacity(0.7))
+                    }
+                } else {
+                    Text("Frei").font(.system(size: 13 * min(s, 1.2), weight: .semibold)).foregroundStyle(Theme.ink.opacity(0.75))
+                }
+            }
+            .frame(width: r * 1.62)
+            if extra > 0 {
+                Button { listRing = RingSheet(ring: 0) } label: {
+                    Text("+ \(extra) im Jetzt")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(Theme.sun)
+                        .padding(.horizontal, 8).padding(.vertical, 3)
+                        .background(Capsule().fill(Theme.ink.opacity(0.7)))
+                }
+                .buttonStyle(.plain)
+                .offset(y: r + 20 * s)
+            }
+        }
+        .position(c)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(it.map { "Jetzt: \($0.title)" } ?? "Jetzt: frei")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { if let it { select(it.sel) } }
+    }
+
+    private func runningStart(_ uid: String) -> Date? { tasks.first { $0.uid == uid }?.timerStart }
+
+    private func planetView(_ p: Planet, dim: Bool) -> some View {
+        Circle()
+            .fill(O.color[p.ring])
+            .overlay { if p.item.dated { Circle().strokeBorder(.white.opacity(0.75), lineWidth: 1) } }
+            .frame(width: p.d, height: p.d)
+            .shadow(color: O.color[p.ring].opacity(0.8), radius: 3)
+            .opacity(lift?.id == p.id ? 0.2 : (dim ? 0.45 : 1))
+            .position(p.p)
+            .allowsHitTesting(false)
+            .accessibilityHidden(p.label != nil)
+            .accessibilityLabel(p.item.title)
+    }
+
+    private func labelView(_ p: Planet, dim: Bool) -> some View {
+        let r = p.label!
+        let mine = lift?.id == p.id
+        return HStack(spacing: 3) {
+            if p.item.dated { Image(systemName: p.item.sel.isAppointment ? "calendar" : "clock").font(.system(size: 8, weight: .semibold)) }
+            Text(p.item.title).lineLimit(1).truncationMode(.tail)
+        }
+        .font(Font(O.labelFont))
+        .foregroundStyle(.white.opacity(p.ring == 3 ? 0.72 : 0.9))
+        .frame(width: r.width, height: r.height, alignment: r.midX < p.p.x ? .trailing : (r.minX > p.p.x ? .leading : .center))
+        .opacity(mine ? 0 : (dim ? 0.3 : 1))
+        .position(x: r.midX, y: r.midY)
+        .allowsHitTesting(false)
+        .accessibilityElement()
+        .accessibilityLabel(p.item.title + (p.item.time.map { ", \($0)" } ?? ""))
+        .accessibilityHint(Theme.ringName[p.ring])
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { select(p.item.sel) }
+    }
+
+    private func liftedView(_ l: LiftState) -> some View {
+        let ring = targetRing(l.loc)
+        return ZStack {
+            Circle().fill(O.color[ring]).frame(width: 14, height: 14)
+                .shadow(color: O.color[ring], radius: 8)
+                .position(l.loc)
+            Text(l.title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .padding(.horizontal, 12).padding(.vertical, 6)
+                .timerBackground()
+                .frame(maxWidth: 260)
+                .position(x: l.loc.x.clamped(to: 140...max(140, frame.c.x * 2 - 140)), y: max(20, l.loc.y - 40))
+        }
+        .allowsHitTesting(false)
+    }
+
+    @ViewBuilder private func moreRow(_ more: [Int: Int]) -> some View {
+        if !more.isEmpty && lift == nil {
+            HStack(spacing: 8) {
+                ForEach(more.keys.sorted(), id: \.self) { k in
+                    Button { listRing = RingSheet(ring: k) } label: {
+                        HStack(spacing: 5) {
+                            Circle().fill(O.color[k]).frame(width: 7, height: 7)
+                            Text("+ \(more[k]!) \(Theme.ringName[k])")
+                        }
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.white.opacity(0.85))
+                        .padding(.horizontal, 10).padding(.vertical, 5)
+                        .timerBackground()
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    // MARK: list of one orbit
+
+    struct RingSheet: Identifiable { let ring: Int; var id: Int { ring } }
+
+    private func ringSheet(_ ring: Int) -> some View {
+        let items = radarItems(tasks: tasks, appts: appts, area: area, now: .now)
+        return NavigationStack {
+            List {
+                RingList(items: items, only: ring) { sel in
+                    listRing = nil
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { select(sel) }
+                }
+            }
+            .navigationTitle(Theme.ringName[ring])
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Fertig") { listRing = nil } } }
+        }
+        .presentationDetents([.medium, .large])
+        .environment(\.colorScheme, .light)
+    }
+
+    // MARK: touch
+
+    private func dist(_ a: CGPoint, _ b: CGPoint) -> CGFloat { hypot(a.x - b.x, a.y - b.y) }
+
+    /// which orbit a point is closest to (in the squashed plane); inside the sun ring = Jetzt
+    private func targetRing(_ p: CGPoint) -> Int {
+        let c = frame.c, s = frame.s
+        let e = hypot(p.x - c.x, (p.y - c.y) / O.squash) / s
+        if e < (O.sunR + O.rx[1]) / 2 { return 0 }
+        return (1...3).min { abs(O.rx[$0] - e) < abs(O.rx[$1] - e) }!
+    }
+
+    private func ringOf(_ id: String) -> Int {
+        if id == frame.sunID { return 0 }
+        return frame.planets.first { $0.id == id }?.ring ?? 0
+    }
+
+    /// the planet (or its label) under the finger, or the sun
+    private func hit(_ p: CGPoint) -> RadarItem? {
+        let near = frame.planets.map { pl -> (Planet, CGFloat) in
+            var d = dist(pl.p, p)
+            if let r = pl.label, r.insetBy(dx: -4, dy: -6).contains(p) { d = min(d, 6) }
+            return (pl, d)
+        }.min { $0.1 < $1.1 }
+        if let n = near, n.1 <= 22 { return n.0.item }
+        if dist(p, frame.c) <= (O.sunR + 6) * frame.s, let id = frame.sunID {
+            let items = radarItems(tasks: tasks, appts: appts, area: area, now: .now)
+            return items.first { $0.id == id }
+        }
+        return nil
+    }
+
+    private var dragGesture: some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged { v in
+                if startedAt == .distantPast { startedAt = Date(); finger = v.location; arm() }
+                finger = v.location
+                if lift != nil { lift?.loc = v.location; return }
+                if dist(v.location, v.startLocation) > 10 { token += 1 }   // moved before the hold: no lift
+            }
+            .onEnded { v in
+                if let l = lift {
+                    let r = targetRing(v.location)
+                    if r != ringOf(l.id) {
+                        withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { moveToRing(l.id, ring: r, tasks: tasks) }
+                        drops += 1
+                    }
+                } else if Date().timeIntervalSince(startedAt) < 0.35, dist(v.location, v.startLocation) < 8, let it = hit(v.location) {
+                    select(it.sel)
+                }
+                lift = nil; token += 1; startedAt = .distantPast; finger = nil
+            }
+    }
+
+    /// holding still lifts the planet under the finger
+    private func arm() {
+        token += 1
+        let tk = token
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+            guard tk == token, lift == nil, !spinning, let f = finger, startedAt != .distantPast, let it = hit(f) else { return }
+            if it.dated {
+                refused += 1
+                refusedNote = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { refusedNote = false }
+                return
+            }
+            lift = LiftState(id: it.id, title: it.title, loc: f)
+        }
+    }
+
+    private var spinGesture: some Gesture {
+        RotationGesture()
+            .onChanged { a in
+                spinning = true
+                token += 1
+                lift = nil
+                spin = a.radians
+            }
+            .onEnded { _ in
+                spinning = false
+                withAnimation(.spring(response: 0.6, dampingFraction: 0.8)) { spin = 0 }
+            }
+    }
+
+    /// Debug: -demoOrbitDrag <n> -demoDragTo <ring> shows a lifted planet, -demoAhead <hours> the time preview.
+    private func demo() {
+        #if DEBUG
+        let d = UserDefaults.standard
+        if d.object(forKey: "demoAhead") != nil { spin = d.double(forKey: "demoAhead") / (24 * 7) * 2 * .pi }
+        guard d.object(forKey: "demoOrbitDrag") != nil else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+            let movable = frame.planets.filter { !$0.item.dated && $0.label != nil }
+            guard !movable.isEmpty else { return }
+            let p = movable[min(d.integer(forKey: "demoOrbitDrag"), movable.count - 1)]
+            let ring = d.integer(forKey: "demoDragTo")
+            let a = -0.6
+            let r = (ring == 0 ? 20 : O.rx[ring]) * frame.s
+            let loc = CGPoint(x: frame.c.x + r * CGFloat(cos(a)), y: frame.c.y + r * O.squash * CGFloat(sin(a)))
+            lift = LiftState(id: p.id, title: p.item.title, loc: loc)
+        }
+        #endif
+    }
+}
+
+/// Night sky in ink with a few fine stars (fixed, so they do not flicker).
+private struct SkyBackground: View {
+    var body: some View {
+        Canvas { g, size in
+            var rng = SeededRandom(seed: 7)
+            for _ in 0..<70 {
+                let x = CGFloat(rng.next()) * size.width, y = CGFloat(rng.next()) * size.height
+                let r = 0.4 + CGFloat(rng.next()) * 0.9
+                g.fill(Path(ellipseIn: CGRect(x: x, y: y, width: r * 2, height: r * 2)),
+                       with: .color(.white.opacity(0.15 + rng.next() * 0.4)))
+            }
+        }
+        .background(
+            RadialGradient(colors: [Theme.ink.mix(.white, 0.07), Theme.ink, Theme.ink.mix(.black, 0.25)],
+                           center: .center, startRadius: 0, endRadius: 520)
+        )
+        .ignoresSafeArea()
+        .accessibilityHidden(true)
+    }
+}
+
+private struct SeededRandom {
+    var state: UInt64
+    init(seed: UInt64) { state = seed &* 6364136223846793005 &+ 1442695040888963407 }
+    mutating func next() -> Double {
+        state = state &* 6364136223846793005 &+ 1442695040888963407
+        return Double(state >> 11) / Double(1 << 53)
+    }
+}
+#endif

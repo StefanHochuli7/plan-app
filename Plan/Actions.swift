@@ -111,6 +111,8 @@ enum Actions {
     static func startTimer(_ t: PlanTask, all: [PlanTask], in ctx: ModelContext) {
         for o in all where o.timerStart != nil && o.uid != t.uid { stopTimer(o, in: ctx) }
         if t.timerStart == nil { t.timerStart = Date() }
+        FocusActivity.pausedUID = nil
+        FocusActivity.refresh(ctx)
     }
 
     /// Returns the logged minutes (0 when under a minute, then nothing is logged).
@@ -118,6 +120,7 @@ enum Actions {
     static func stopTimer(_ t: PlanTask, in ctx: ModelContext) -> Int {
         guard let start = t.timerStart else { return 0 }
         t.timerStart = nil
+        defer { FocusActivity.refresh(ctx) }
         let min = Int((Date().timeIntervalSince(start) / 60).rounded())
         guard min >= 1 else { return 0 }
         ctx.insert(TimeEntry(task: t, day: Day.key(start), minutes: min, how: "stoppuhr"))

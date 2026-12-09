@@ -19,6 +19,7 @@ struct PlanApp: App {
         } catch {
             fatalError("Datenspeicher konnte nicht geöffnet werden: \(error)")
         }
+        FocusActivity.install(container)
         #if DEBUG
         if !noCloud { Notifications.requestPermission() }
         #else
@@ -29,6 +30,16 @@ struct PlanApp: App {
         if let path = UserDefaults.standard.string(forKey: "importFile"), let data = FileManager.default.contents(atPath: path) {
             _ = try? Importer.run(data, in: container.mainContext)
             try? container.mainContext.save()
+        }
+        // Für Bildschirmfotos der Live Activity: -demoTimer <Teil des Titels> startet die Stoppuhr
+        if let q = UserDefaults.standard.string(forKey: "demoTimer") {
+            let ctx = container.mainContext
+            let all = (try? ctx.fetch(FetchDescriptor<PlanTask>())) ?? []
+            if let t = all.first(where: { !$0.done && $0.title.localizedCaseInsensitiveContains(q) }) {
+                if t.estimate == nil { t.estimate = 20 }
+                Actions.startTimer(t, all: all, in: ctx)
+                try? ctx.save()
+            }
         }
         #endif
     }
