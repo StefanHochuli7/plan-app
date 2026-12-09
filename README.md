@@ -3,9 +3,9 @@
 SwiftUI-App (iOS 17 / macOS 14) mit SwiftData. Die Daten liegen in Stefans privater iCloud-Datenbank
 (CloudKit-Container `iCloud.ch.stefanhochuli.plan`) und gleichen sich zwischen iPhone und Mac ab.
 
-**Stand (8.12.2026):** Xcode-Projekt `Plan.xcodeproj` angelegt (ohne XcodeGen, Format wie TimeT).
-Mit Xcode 27.2 baut die App für Mac und iPhone-Simulator ohne Fehler (ohne Signierung geprüft).
-Signiert und gestartet wurde sie noch nicht.
+**Stand (9.12.2026):** Läuft signiert auf Stefans iPhone und als Mac-App (`~/Applications/Plan.app`), iCloud-Abgleich in Betrieb.
+iPhone: Kreis «Orbit», Aufgabenliste mit Farbbändern und Ziehen, Farbwahl beim Eintrag, Live Activity «Fokus».
+Mac und iPad: Kreis mit Lupe. Die vollständige Beschreibung steht in [`docs/SPEC.md`](docs/SPEC.md); sie wird bei jeder Änderung nachgeführt.
 
 ## Bauen (auf dem Mac)
 
@@ -23,7 +23,7 @@ Die Projektdatei bindet den Ordner `Plan` als Ganzes ein. Neue Dateien dort geh�
 
 ## Daten aus der Web-Version übernehmen
 
-In der App unten in der rechten Spalte (iPhone: unten): «Daten aus Plan (Web) übernehmen …» und die JSON-Datei wählen.
+In der Werkzeugleiste im Zusatzmenü (in den Orten ausser Orbit): «Daten aus Plan (Web) übernehmen …» und die JSON-Datei wählen.
 Bereits vorhandene Einträge (gleiche ID) werden übersprungen. Persönliche Exporte (`*.plan-export.json`) nie ins Repo legen.
 
 ## Dateien
@@ -33,12 +33,18 @@ Bereits vorhandene Einträge (gleiche ID) werden übersprungen. Persönliche Exp
 | `Model.swift` | Datenmodell: Aufgaben, Termine, Zeiteinträge, gespeicherte Ansichten |
 | `Day.swift` | Tage, Dauer, Wiederholen, Eingabe-Kürzel, Lage im Kreis |
 | `Actions.swift` | Erledigen, Wiederholen, Verschieben, Stoppuhr, Aufräumen |
-| `CircleView.swift` | Der Kreis (Kern der App) |
-| `BacklogView.swift` | Aufgabenliste: Suche, Labels, Prio, Sortieren, Ansichten; Erledigt; Zeit |
+| `CirclePane.swift` | Kreis-Ort: Orbit (iPhone) oder Lupe (Mac/iPad), Ringliste, Lage im Kreis |
+| `OrbitView.swift` | Orbit auf dem iPhone: Bahnen, Planeten, Ziehen, Zeitvorschau, Eingabe mit Farbwahl |
+| `LensCircle.swift` | Kreis mit Lupe für Mac und iPad |
+| `RootView.swift` | Tabs bzw. Seitenleiste, Werkzeugleiste, Blatt «Neu», Stoppuhr-Leiste |
+| `FocusActivity.swift` | Live Activity «Fokus» starten, nachführen, Knöpfe |
+| `BacklogView.swift` | Aufgabenliste: Farbbänder, Halten und Ziehen, Suche, Filter, Ansichten; Farbpunkte; Erledigt; Zeit |
 | `ScheduleView.swift` | Zeitplan des Tages |
 | `DetailViews.swift` | Aufgabe und Termin bearbeiten |
 | `Notifications.swift` | Lokale Erinnerungen (nächste 60) |
 | `Importer.swift` | Übernahme der Web-Daten |
-| `Theme.swift` | Farben und Schrift nach `designsystem.md` |
+| `Theme.swift` | Farben und Schrift |
+| `PlanWidget/PlanWidget.swift` | Sperrbildschirm und Dynamic Island (nur iOS) |
+| `Shared/PlanActivity.swift` | Daten und Knöpfe der Live Activity, gemeinsam für App und Erweiterung |
 
-Schriften Outfit und Inter sind nicht eingebunden; ohne sie nutzt die App die Systemschrift.
+Die App nutzt die Systemschrift (SF Pro, SF Rounded) mit Dynamic Type.
