@@ -1,0 +1,422 @@
+# Plan – Spezifikation
+
+Stand: 9.12.2026. Diese Datei beschreibt die App so, wie sie gebaut ist: genug, um sie gleich nachzubauen.
+Regel (Stefan): Jede Änderung an Verhalten, Design oder Daten führt im selben Commit den betroffenen Abschnitt hier nach.
+Markierung: **[ungeprüft]** heisst gebaut, aber nicht von Hand oder auf dem Gerät ausprobiert.
+
+---
+
+## 1. Zweck
+
+Plan ist ein Planer für Stefan (ADHS): Was geht mir durch den Kopf, was ist jetzt dran, was später.
+Aufgaben und Termine liegen in zwei Bereichen, **Arbeit** und **Privat**. Die Hauptansicht ist ein Kreis: In der Mitte steht das, was jetzt dran ist, aussen das Spätere.
+Plan ersetzt Todoist und löst eine frühere Web-Version ab (Artifact «Plan» auf claude.ai). Deren Daten lassen sich importieren (Abschnitt 13).
+
+## 2. Plattformen und Technik
+
+| | |
+|---|---|
+| Plattformen | iPhone, iPad (iOS 17+), Mac (macOS 14+), ein Multiplattform-Target `Plan` |
+| Oberfläche | SwiftUI, keine Fremdbibliotheken |
+| Daten | SwiftData, privat in iCloud (CloudKit-Container `iCloud.ch.stefanhochuli.plan`) |
+| Bundle-ID | `ch.stefanhochuli.plan`, Team `D626G9UN84` |
+| Erweiterung | `PlanWidget` (nur iOS): Live Activity «Fokus» |
+| Gemeinsamer Code | `Shared/PlanActivity.swift` (App und Erweiterung) |
+| Projekt | `Plan.xcodeproj/project.xcproj` (Textformat Xcode 27.2), ohne XcodeGen und ohne Homebrew |
+| Sprache der Oberfläche | Deutsch (Schweiz), Datumsformat `de_CH`, Woche beginnt am Montag |
+
+Bauen:
+- Mac: `./app-bauen.sh`. Baut Release, signiert, nach `~/Applications/Plan.app`.
+- iPhone: `xcodebuild … -allowProvisioningUpdates`, dann `xcrun devicectl device install app`.
+
+Die Ordnerstruktur und die Startargumente für Bildschirmfotos und Tests stehen in `CLAUDE.md`.
+
+## 3. Datenmodell (SwiftData)
+
+Alle gespeicherten Felder haben einen Standardwert. Es gibt keine Unique-Constraints, weil CloudKit sonst nicht abgleicht.
+- Tage werden als `"yyyy-MM-dd"` im lokalen Kalender gespeichert.
+- Uhrzeiten werden als `"HH:mm"` gespeichert.
+
+### PlanTask (Aufgabe)
+
+| Feld | Typ, Standard | Bedeutung |
+|---|---|---|
+| uid | String, UUID | eigene ID (bleibt beim Import erhalten) |
+| title, body | String, "" | Titel (max. 200 Zeichen beim Eintrag) und Notizen |
+| areaRaw | String, "arbeit" | Bereich `arbeit` oder `privat` |
+| created | Date, jetzt | angelegt |
+| **order** | Double, 0 | eigene Reihenfolge in einem Band der Aufgabenliste, kleiner = weiter oben. Neue Einträge bekommen den kleinsten Wert − 1 |
+| done, doneOn | Bool / Tag? | erledigt und an welchem Tag |
+| inCircle | Bool, true | im Kreis (true) oder in «Irgendwann» (false) |
+| posX, posY | Double? | Platz im Kreis bei Aufgaben ohne Datum, Einheitskreis (Radius 0…1). Der Radius bestimmt die **Bahn** |
+| labels | [String] | Labels (ohne @) |
+| prio | Int, 4 | 1 = hoch … 4 = keine |
+| due, dueTime | Tag?, Zeit? | Datum und Uhrzeit |
+| latest | Tag? | «Spätestens» |
+| estimate | Int? | geschätzt, in Minuten |
+| remindOff, remindBefore | Bool, Int 0 | Erinnerung aus, Minuten vorher |
+| steps | [Step] | Schritte (id, text, done) |
+| repeatRule | RepeatRule? | Wiederholung: `daily`, `weekdays`, `weekly` (+ ISO-Wochentage 1=Mo…7=So), `biweekly`, `monthly`, `yearly` (+ dayOfMonth) |
+| cycleFrom | Tag? | bei Wiederholung: ab wann die Zeit dieser Runde zählt |
+| originUID, prevDue, prevCycle, spent | | nur bei der erledigten Kopie einer wiederholten Aufgabe (Rückgängig und «Gebraucht») |
+| timerStart | Date? | laufende Stoppuhr |
+
+`inRadar`: Wiederholte Aufgaben stehen nur im Kreis, wenn ihr Tag erreicht ist. Alle anderen stehen im Kreis, wenn `inCircle` gesetzt ist.
+
+### Appointment (Termin)
+
+Felder: uid, title, body, areaRaw, day, time?, duration? (Minuten, Standard für Anzeige 60), remindOff, remindBefore.
+
+### TimeEntry (Zeiteintrag)
+
+Felder: uid, taskUID, title, areaRaw, day, minutes, how (`"stoppuhr"` oder `"hand"`).
+
+### SavedView (gespeicherte Ansicht der Aufgabenliste)
+
+Felder: uid, name (max. 40 Zeichen), areaRaw, labels, prio, sort.
+
+### Bahn (Ring) einer Aufgabe
+
+Es gibt vier Bahnen. Index 0…3 von innen nach aussen. Die Namen erscheinen nur in VoiceOver (Regel 2).
+
+| Index | Farbe | VoiceOver-Name | Bereich des Radius rho |
+|---|---|---|---|
+| 0 | Sonne #FFC93C | Jetzt | ≤ 0.26 |
+| 1 | Glut #E06F35 | Heute | ≤ 0.51 |
+| 2 | Beere #8E3B66 | Diese Woche | ≤ 0.76 |
+| 3 | Grau-Blau #9AA3BD (Lupe: Tinte #1F2A44) | Später | ≤ 1.0 |
+
+Die Bahn hängt davon ab, ob die Aufgabe ein Datum hat:
+- **Ohne Datum:**
+  - Mit gespeichertem Platz gilt rho = Länge von (posX, posY), höchstens 0.97.
+  - Ohne Platz gilt rho = 0.87 (äusserste Bahn).
+  - Eine Bahn setzen heisst: den Winkel behalten und den Radius auf die Bahnmitte legen: `[0.13, 0.385, 0.635, 0.87]`.
+  - Der Winkel ohne gespeicherten Platz ist ein fester Pseudozufall aus der uid (FNV-1a).
+- **Mit Datum (Aufgaben und Termine):** rho kommt aus der Zeit (`radarRho`), die Aufgabe wandert von selbst:
+  - Überfällig oder Zeit erreicht: 0.02.
+  - Letzte Stunde: 0.02 … 0.25.
+  - Rest des Tages: 0.25 … 0.50.
+  - In 1 bis 7 Tagen: 0.56 … 0.72.
+  - Später: 0.78 … 0.95.
+  - Ohne Uhrzeit wird 12:00 angenommen.
+- Termine stehen im Kreis, bis sie vorbei sind (Ende = Beginn + Dauer, sonst 60 Min).
+
+## 4. Abgleich (Sync)
+
+- SwiftData mit `cloudKitDatabase: .private("iCloud.ch.stefanhochuli.plan")`. Daten gleichen zwischen iPhone, iPad und Mac ab.
+- Beide Apps laufen fest auf der CloudKit-Umgebung **Development** (`com.apple.developer.icloud-container-environment`).
+- Mac-App **ohne App Sandbox**: Mit Sandbox verweigerte macOS 27 den Zugang zu cloudd. Die Daten liegen darum in `~/Library/Application Support`.
+- Debug-Start `-noCloud YES`: lokaler Speicher «Vorschau» ohne iCloud und ohne Mitteilungen. Nur für Simulator-Tests.
+- Aufräumen bei jedem Start und beim Wechsel in den Vordergrund:
+  - Erledigte Aufgaben älter als 14 Tage werden gelöscht.
+  - Termine älter als 2 Tage werden gelöscht.
+  - Zeiteinträge älter als 120 Tage werden gelöscht.
+
+## 5. Aufbau der App
+
+Fünf Orte (`Pane`), auf dem iPhone als Tabs unten, auf Mac und iPad als Seitenleiste:
+
+| Ort | Symbol | iPhone | Mac / iPad |
+|---|---|---|---|
+| Kreis | circle.circle | Orbit (Abschnitt 6) | Lupe (Abschnitt 12) |
+| Heute | calendar.day.timeline.left | Tagesplan | Tagesplan |
+| Aufgaben | checklist | Aufgabenliste | Aufgabenliste |
+| Erledigt | checkmark.circle | nach Tag gruppiert | gleich |
+| Zeit | stopwatch | erfasste Zeit | gleich |
+
+Weitere Bedienelemente:
+- **Bereich:** Den Standard-Bereich wählt die Uhr: werktags 7–18 Uhr Arbeit, sonst Privat. Danach wird die Wahl gespeichert (`@AppStorage("area")`). Der zuletzt offene Ort wird ebenfalls gespeichert.
+- **Werkzeugleiste** (alle Orte ausser Orbit):
+  - Bereich als Segment-Umschalter in der Mitte.
+  - «Neu» (+, ⌘N) öffnet das Blatt «Neue Aufgabe / Neuer Termin».
+  - Im Zusatzmenü: «Daten aus Plan (Web) übernehmen …».
+- **Details:**
+  - iPhone: als Blatt (mittel/gross).
+  - Mac und iPad: als Inspector rechts (320–520 pt).
+- Die Akzentfarbe folgt dem Bereich: Arbeit = Tinte (dunkel: #CBD3E6), Privat = Beere (dunkel: #DE9DBE).
+
+## 6. Kreis auf dem iPhone: «Orbit»
+
+Datei `Plan/OrbitView.swift`. Nur iPhone, also iOS mit kompakter Breite.
+
+### Bild
+
+- Nachthimmel: radialer Verlauf in Tinte mit 70 festen Sternen (Seed 7, flackern nicht). Die Ansicht ist immer dunkel.
+- In der Mitte steht die **Sonne** (Radius 48 pt). Sie zeigt die laufende Aufgabe, sonst die erste der Bahn 0.
+  - Titel bis 2 Zeilen, darunter die laufende Zeit oder die Uhrzeit.
+  - Ohne Aufgabe steht dort «Frei».
+  - Weitere Einträge der Bahn 0 zeigt ein Chip «+ n» unter der Sonne. Antippen öffnet die Liste dieser Bahn.
+- **Drei Bahnen** als Ellipsen (Radien x 96 / 140 / 184 pt bei 400 pt Breite):
+  - Höhe = 0.78 × Breite, auf hohen Bildschirmen bis 0.98.
+  - Gestrichelt (2.5/4), Bahnfarbe mit Deckkraft 0.68, Linie 1 pt.
+  - Gross skaliert nach `min(Breite/400, Höhe/360)`, begrenzt auf 0.7…1.6.
+- **Planeten:** ein Punkt in Bahnfarbe (Durchmesser 8 / 7 / 5.5 pt) mit Glanz.
+  - Aufgaben mit Datum haben einen weissen Rand.
+  - Aufgaben mit Datum liegen auf ihrem Zeit-Radius, also auch zwischen den Bahnen.
+- **Beschriftung:** Titel in 11 pt, höchstens 150 pt breit, sonst mit «…» gekürzt.
+  - Platzsuche: rechts/links (nach aussen zuerst), dann oben/unten. Dringendste zuerst.
+  - Keine Überlappung. Ohne freien Platz bleibt der Planet ohne Titel.
+  - Datierte Titel tragen ein Uhr- bzw. Kalender-Symbol.
+- **Höchstens 10 / 14 / 18 Planeten** pro Bahn. Der Rest erscheint als Chip «● + n» unten. Antippen öffnet die Liste dieser Bahn als Blatt, Titel = Farbpunkt.
+- Die Planeten kreisen langsam: 360 / 540 / 720 s pro Umlauf. Bei «Bewegung reduzieren» steht alles still.
+- Bahnen haben **keine sichtbaren Namen** (Regel 2).
+
+### Kopf-Kapsel
+
+- Zentrierte Glas-Kapsel unter der Dynamic Island. Darin der Bereich als Menü mit ⌄ (Papierweiss), darunter das Datum «Mittwoch, 9. Dezember» (Papier, Deckkraft 0.6).
+- Glas: Liquid Glass ab iOS 26, sonst Material.
+- Die Kapsel wächst mit der Schriftgrösse höchstens bis xxLarge.
+
+### Gesten
+
+| Geste | Wirkung |
+|---|---|
+| Kurz tippen (< 0.35 s, < 8 pt bewegt) auf Planet, Titel oder Sonne | Details öffnen |
+| 0.4 s stillhalten auf Planet ohne Datum | Planet hebt sich (Haptik mittel), Titel schwebt darüber, die Zielbahn leuchtet, unten Hinweis «Farbe → Farbe» |
+| Loslassen auf anderer Bahn | Aufgabe wechselt die Bahn (Haptik Erfolg). Innerhalb der Sonne gilt Bahn 0 |
+| Halten auf Aufgabe mit Datum | Haptik Warnung und Hinweis «Aufgaben mit Datum wandern von selbst» (2 s) |
+| Zwei Finger drehen | Zeitvorschau: Eine Umdrehung entspricht einer Woche voraus, Chip «Vorschau: in n Std / Tagen». Beim Loslassen federt die Zeit zurück |
+
+### Eingabe unten
+
+- Glasfeld «Was geht dir durch den Kopf?» mit ✦ in Sonnengelb. Mit Text erscheint der Pfeil-Knopf.
+- **Farbwahl:** Beim Tippen ins Feld erscheinen darüber vier Farbpunkte (`OrbitDots`, 16 pt) in einer Glaskapsel, ohne Namen.
+  - Vorgewählt ist die äusserste Bahn.
+  - Ein anderer Punkt legt den neuen Eintrag auf diese Bahn. Gilt nur ohne Datum in der Eingabe.
+  - Nach dem Absenden springt die Wahl wieder nach aussen.
+- Kürzel und Regeln wie in Abschnitt 7.
+
+## 7. Eingabe und Kürzel
+
+Eingabewege:
+- Feld im Orbit.
+- Blatt «Neu»: Segment Aufgabe/Termin.
+  - Aufgabe: Feld mit Kürzel.
+  - Termin: Titel, Datum, Uhrzeit ein/aus, Beginn.
+
+Kürzel (wie Todoist, Reihenfolge egal):
+
+| Kürzel | Wirkung |
+|---|---|
+| `@label` | Label (max. 30 Zeichen) |
+| `p1` … `p4` | Priorität |
+| `~45`, `~1:30`, `~2h`, `~90min` | Schätzung |
+| `heute`, `morgen`, `übermorgen`, `24.12.`, `24.12.2027` | Datum. Ohne Jahr und schon vorbei: nächstes Jahr |
+| `14:00` oder `14.00` | Uhrzeit (ohne Datum: heute) |
+| `bis 24.12.` | Spätestens |
+| `täglich`, `werktags`, `wöchentlich`, `monatlich`, `jährlich`, `montags` … `sonntags` | Wiederholung. Mehrere Wochentage möglich |
+
+Neue Einträge (Regel 1):
+- Sie landen auf der **äussersten Bahn**, ausser es ist eine Farbe gewählt.
+- Mit Datum oder Zeit landen sie nach der Zeit.
+- In der Aufgabenliste stehen sie **zuoberst** in ihrem Band.
+
+## 8. Aufgabenliste («Aufgaben»)
+
+Datei `Plan/BacklogView.swift`.
+
+### Aufbau
+
+- Native Liste (iOS: plain) mit Suche «Aufgaben durchsuchen». Gesucht wird in Titel, Notizen und Labels.
+- **Filtermenü:**
+  - Sortieren nach Priorität, Datum, Neueste zuerst oder Titel.
+  - Priorität.
+  - Labels.
+  - Gespeicherte Ansichten (speichern, wählen, löschen).
+  - Aktive Filter zeigt eine Zeile mit «Zurücksetzen».
+- **Farbbänder (Regel 4):** Jede Bahn ist ein volles Band in ihrer kräftigen Farbe (`OrbitTint.pure`), ohne Titel und ohne Anzahl.
+  - Jedes Band beginnt mit einem 6 pt dünnen Farbstreifen. Er bleibt auch bei leerem Band, damit man hineinziehen kann.
+  - Text, Kreis, «!!!», Metazeile (Deckkraft 0.78), Labels und Symbole stehen in einer Farbe: Tinte auf Sonne, Glut und Grau-Blau, Papier auf Beere.
+- **Irgendwann:** Unter den Bändern steht die Zeile «Irgendwann» (Ablage-Symbol), danach die Aufgaben ausserhalb des Kreises, normal gefärbt.
+- **Reihenfolge in einem Band:** nach `order`.
+  - Bei Gleichstand gilt im äussersten Band «neueste zuerst», sonst die gewählte Sortierung.
+  - Wiederholte Aufgaben stehen im Band ihrer Zeit.
+
+### Zeile (TaskRow)
+
+- Runder Haken: Farbe nach Priorität, Antippen = erledigt.
+- «!», «!!» oder «!!!» bei Priorität 3, 2 oder 1.
+- Titel, darunter die Metazeile: Datum (Heute/Morgen/Gestern/«Mo 14.12.») mit Zeit, Wiederholung, «spätestens …», Schätzung. Überfällig erscheint sie in Glut, auf Bändern halbfett.
+- Labels als @label.
+- Rechts das Stoppuhr-Symbol (falls die Uhr läuft) und ◉ «Im Kreis».
+- Antippen öffnet die Details.
+
+### Wischen
+
+- Von links (ganz durchziehen möglich): Erledigt bzw. Öffnen, grün.
+- Von rechts: Löschen; ausserdem «Irgendwann» bzw. «In den Kreis» in Beere. Bei wiederholten Aufgaben fehlt diese zweite Aktion.
+
+### Halten und ziehen
+
+- Halten hebt den Eintrag an, er folgt dem Finger. Es gibt keinen Bearbeiten-Modus.
+- In der Aufgabenliste gibt es **kein Kontextmenü**. Erledigte und Bereichs-Listen haben es weiter, mit Erledigt, Irgendwann, Verschieben, Bereich und Löschen.
+- **Ablageziel:** Das Band der Zeile darüber gilt. Ganz oben gilt Bahn 0.
+- **Innerhalb des Bands:** neue Reihenfolge. `order` wird für das ganze Zielband neu nummeriert (0, 1, 2 …) und gespeichert. Haptik Erfolg.
+- **In ein anderes Band:** Die Aufgabe wechselt auch im Kreis auf diese Bahn.
+  - Aufgaben mit Datum wechseln nicht. Haptik Warnung, sie springen zurück.
+- **Nach Irgendwann:** `inCircle = false`, Platz gelöscht. Wiederholte Aufgaben dürfen nicht dorthin (Warnung).
+- **Aus Irgendwann:** wieder in den Kreis. Ohne Datum kommt die Aufgabe auf die Zielbahn.
+- Im Simulator mit echten Gesten geprüft:
+  - innerhalb eines Bands
+  - zwischen Gelb und Orange
+  - Aufgabe mit Datum springt zurück
+- **[ungeprüft]** auf dem echten iPhone, das Ziehen von und nach «Irgendwann» sowie das Ziehen auf dem Mac.
+- Bekannt: Im Simulator hat die Liste beim Halten einmal gescrollt, statt anzuheben. Die Ursache ist offen.
+
+## 9. Details
+
+### Aufgabe
+
+Formular mit «Fertig». Abschnitte in dieser Reihenfolge:
+
+1. **Titel** und **Notizen**.
+2. **Bahn:** Vier Farbpunkte (`OrbitDots`, 22 pt), die aktuelle Bahn ist markiert (Ring und Glanz). Antippen legt die Aufgabe auf diese Bahn und zuoberst in ihr Band.
+   - Bei Datum ausgegraut, mit Fusszeile «Mit Datum wandert die Aufgabe von selbst.».
+   - In «Irgendwann» ist kein Punkt markiert; ein Punkt holt die Aufgabe in den Kreis.
+3. **Planen:**
+   - Priorität (Keine/Niedrig/Mittel/Hoch).
+   - Datum (Tag, Uhrzeit, Erinnern).
+   - Spätestens.
+   - Wiederholen (Nie, Täglich, Werktags, Wöchentlich, Alle 2 Wochen, Monatlich, Jährlich). Bei Wöchentlich zusätzlich Wochentag-Knöpfe Mo–So.
+4. **Labels:** Liste, «Label hinzufügen», höchstens 12.
+5. **Schritte:** abhaken, löschen, «Neuer Schritt».
+6. **Zeit:**
+   - «Geschätzt» (z. B. 45 oder 1:30).
+   - «Gebraucht». Bei Wiederholung «Gebraucht (diese Runde)».
+   - Stoppuhr starten/anhalten.
+   - «Nachtragen am» mit Dauer und «Eintragen».
+7. **Aktionen:**
+   - Als erledigt markieren / Wieder öffnen.
+   - Nach Irgendwann / In den Kreis holen.
+   - Verschieben: Morgen, Nächste Woche (Montag), Ohne Datum; bei Wiederholung zusätzlich «Diesmal auslassen».
+   - Nach Arbeit/Privat.
+8. **Aufgabe löschen.**
+
+### Wiederholte Aufgabe erledigen
+
+- Es entsteht eine erledigte Kopie für «Erledigt»; die Aufgabe springt auf den nächsten Tag.
+- Wird die Kopie wieder geöffnet, macht das die Runde rückgängig.
+
+### Termin
+
+- Titel und Notizen.
+- Tag, Uhrzeit, Beginn, Erinnern.
+- Dauer.
+- Aktionen: Nach Arbeit/Privat, Termin löschen.
+
+## 10. Heute (Tagesplan)
+
+- Kopf: Datum mit Vortag / Heute / Folgetag.
+- «Ganztägig» für Einträge ohne Zeit. Heute erscheinen dort auch überfällige Aufgaben, mit «· überfällig».
+- Zeitachse 06–23 Uhr, 44 pt pro Stunde.
+- **Blöcke:**
+  - Termine in Glut, Aufgaben in der Bereichsfarbe.
+  - Fläche 14 %, links ein 3-pt-Strich.
+  - Höhe nach Dauer bzw. Schätzung (Aufgabe sonst 30 Min).
+  - Überlappende Blöcke teilen sich die Breite in Spuren.
+- **Jetzt-Linie** in Glut.
+- Die Ansicht scrollt zu Beginn zur aktuellen Stunde.
+
+## 11. Stoppuhr, Zeit und Live Activity «Fokus»
+
+### Stoppuhr
+
+- Es läuft immer nur eine Stoppuhr; eine neue hält die alte an.
+- Beim Anhalten entsteht ein Zeiteintrag (gerundete Minuten, erst ab 1 Minute).
+- Erledigen hält die Uhr an.
+- Mac/iPad: Leiste mit laufender Zeit über dem Kreis (Glas).
+
+### Zeit
+
+- Segment Heute / Woche / Monat.
+- «Total», darunter «Nach Aufgabe» absteigend.
+
+### Live Activity «Fokus» (nur iPhone)
+
+- Startet und endet mit der Stoppuhr. Wird nachgeführt bei jedem Start und Stopp sowie beim Öffnen der App.
+
+**Sperrbildschirm:**
+- Hintergrund Tinte.
+- Ringsymbol (Tinte, Beere, Glut, Sonne).
+- «PLAN · JETZT», darunter der Titel.
+- Rechts die Zeit in Sonnengelb: Gesamtzeit inklusive früherer Runden, feste Breite 96 pt.
+- Fortschrittsbalken zur Schätzung.
+- «geschätzt n Min · danach: <nächste Aufgabe>», bei Pause «pausiert».
+- Knöpfe: **Erledigt** (Sonne), **Pause/Weiter**, **Später**.
+
+**Dynamic Island:**
+- Kompakt: Ringsymbol und Zeit.
+- Gross: wie der Sperrbildschirm, kleiner.
+
+**Knöpfe:** laufen über `LiveActivityIntent` im Prozess der App.
+
+| Knopf | Wirkung |
+|---|---|
+| Erledigt | erledigt die Aufgabe |
+| Pause | hält die Uhr an und lässt die Activity mit eingefrorener Zeit stehen |
+| Weiter | startet die Uhr neu |
+| Später | Mit Datum: auf morgen. Ohne Datum: eine Bahn weiter nach aussen |
+
+- Nie `.fixedSize()` an `Text(timerInterval:)` (Absturz des Renderers).
+- Auf Stefans iPhone geprüft (9.12.2026).
+- Offen: Stefan hat noch nicht entschieden, ob der Knopf «Später» bleibt.
+
+## 12. Mac und iPad: Kreis mit Lupe
+
+Datei `Plan/LensCircle.swift`.
+
+- **Links der Kreis** als vier volle Farbringe (Sonne, Glut, Beere, Tinte) mit feinem Spalt in Hintergrundfarbe.
+  - Titel stehen in Zeilen innerhalb ihres Rings, ohne Überlappung. Was nicht passt, erscheint als «+ n».
+- **Lupe:** wie die Text-Lupe von iOS über dem Finger bzw. Mauszeiger. Kreis 92 pt, Titel darin etwa 19 pt. Die Aufgabe unter dem Finger steht voll ausgeschrieben.
+- **Ziehen:** 0.5 s halten hebt die Aufgabe an, Loslassen in einem anderen Ring verschiebt sie.
+- **Rechts die Liste** der Ringe:
+  - Filter «Alle» und vier Farbpunkte.
+  - Abschnittskopf mit Farbpunkt und Anzahl.
+  - Wischen «Näher» / «Später».
+- **[ungeprüft]** Filterleiste mit Farbpunkten und Kopf ohne Namen (Mac/iPad) nach dem Umbau vom 9.12.2026.
+
+## 13. Erinnerungen und Import
+
+### Erinnerungen
+
+- Lokale Mitteilungen für Aufgaben mit Datum und Uhrzeit sowie Termine mit Uhrzeit.
+- Wahl: Aus, Zur Zeit, 5/15/30 Min vorher, 1 Std vorher.
+- Text: «Jetzt, 14:00» oder «In 15 Min, um 14:00».
+- Höchstens die nächsten 60 werden geplant. Jedes Gerät plant selbst neu, bei jeder Änderung und beim Öffnen.
+
+### Import
+
+- «Daten aus Plan (Web) übernehmen …» öffnet eine JSON-Datei (Export der Web-Version, Dokument `coach/state`).
+- Übernommen werden Aufgaben, Termine, Zeiteinträge und Ansichten. Gleiche IDs werden übersprungen.
+
+## 14. Designregeln
+
+- **Palette:**
+
+  | Farbe | Hex |
+  |---|---|
+  | Sonne | #FFC93C |
+  | Glut | #E06F35 |
+  | Beere | #8E3B66 |
+  | Tinte | #1F2A44 |
+  | Papier | #F6F1E7 |
+  | Grau-Blau (äusserste Bahn) | #9AA3BD |
+
+- Schrift: Systemschrift mit Dynamic Type, Titel in SF Rounded halbfett.
+- Native Bausteine von Apple: Listen, Formulare, Blätter, Wischaktionen, Haptik (`sensoryFeedback`). Liquid Glass ab iOS/macOS 26, vorher Material.
+- Bahnen und Bänder werden nur durch Farbe und Anordnung unterschieden. Ihre Namen gibt es nur für VoiceOver.
+- VoiceOver:
+  - Planeten und Titel sind Knöpfe mit Bahn-Hinweis.
+  - Farbpunkte heissen Jetzt, Heute, Diese Woche, Später.
+  - Die Kopf-Kapsel sagt «Bereich: …, Datum».
+- Bewegung reduzieren: Die Planeten stehen still.
+
+## 15. Feste Regeln von Stefan (9.12.2026)
+
+0. Diese Spezifikation ist immer aktuell (siehe oben).
+1. Neue Einträge landen auf der äussersten Bahn und stehen in der Liste zuoberst in diesem Band. Bei Datum oder Zeit gilt die Zeit.
+2. Keine sichtbaren Namen für Bahnen und Bänder: nicht im Kreis, nicht als Titel, nicht in Filtern, nicht im Zieh-Hinweis. Nur VoiceOver.
+3. Die Kopfzeile im Orbit ist eine zentrierte Glas-Kapsel: Bereich über dem Datum.
+4. Aufgabenliste: volle Farbbänder ohne Titel und Anzahl, halten und ziehen innerhalb und zwischen Bändern.
+5. Farbwahl beim Eintrag und in den Details mit vier Punkten. Standard ist aussen, bei Datum ausgegraut.
+6. Ich (Claude) baue und prüfe; Stefan testet. Kein Homebrew, kein XcodeGen. Die Mac-App startet Stefan selbst. Commits bleiben lokal, Stefan pusht mit GitHub Desktop. Nur Geprüftes behaupten.
