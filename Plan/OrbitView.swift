@@ -71,6 +71,8 @@ struct OrbitPane: View {
     var wide = false
 
     @State private var frame = OrbitFrame()
+    @AppStorage("pausedUID") private var pausedUID = ""
+    @AppStorage("pausedSeconds") private var pausedSeconds = 0.0
     @State private var hoverID: String?
     @State private var sliderHours: Double = 0
     @State private var lift: LiftState?
@@ -309,7 +311,7 @@ struct OrbitPane: View {
     }
 
     private func sunItem(_ items: [RadarItem]) -> RadarItem? {
-        items.first { $0.running } ?? items.first { $0.ring == 0 }
+        items.first { $0.running } ?? items.first { $0.id == pausedUID } ?? items.first { $0.ring == 0 }
     }
 
     private struct Layout { var planets: [Planet]; var more: [Int: Int] }
@@ -407,6 +409,11 @@ struct OrbitPane: View {
                             .font(.system(size: 10 * min(s, 1.2), weight: .semibold).monospacedDigit())
                             .foregroundStyle(Theme.ink.opacity(0.7))
                             .multilineTextAlignment(.center)
+                    } else if it.id == pausedUID {   // paused: the time stands still, dimmed
+                        Label(StopwatchButton.clock(pausedSeconds), systemImage: "pause.fill")
+                            .labelStyle(.titleAndIcon)
+                            .font(.system(size: 10 * min(s, 1.2), weight: .semibold).monospacedDigit())
+                            .foregroundStyle(Theme.ink.opacity(0.45))
                     } else if let tm = it.time {
                         Text(tm).font(.system(size: 10 * min(s, 1.2), weight: .semibold).monospacedDigit())
                             .foregroundStyle(Theme.ink.opacity(0.7))

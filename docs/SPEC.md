@@ -143,7 +143,7 @@ Datei `Plan/OrbitView.swift`. Gilt für iPhone, iPad und Mac. Was auf iPad und M
 ### Bild
 
 - Nachthimmel: radialer Verlauf in Tinte mit 70 festen Sternen (Seed 7, flackern nicht). Die Ansicht ist immer dunkel.
-- In der Mitte steht die **Sonne** (Radius 48 pt). Sie zeigt die laufende Aufgabe, sonst die erste der Bahn 0.
+- In der Mitte steht die **Sonne** (Radius 48 pt). Sie zeigt die laufende Aufgabe, sonst die pausierte (mit ⏸ und eingefrorener Zeit, gedämpft), sonst die erste der Bahn 0.
   - Titel bis 2 Zeilen, darunter die laufende Zeit oder die Uhrzeit.
   - Ohne Aufgabe steht dort «Frei».
 - **Gelber Ring um die Sonne (Bahn 0):** ein Kreis (nicht gestaucht) mit Radius 62 pt, gestrichelt (2.5/4), Sonnengelb mit Deckkraft 0.5; beim Ziehen darüber durchgezogen, 2 pt, mit Schein.
@@ -281,7 +281,10 @@ Formular mit «Fertig». Abschnitte in dieser Reihenfolge:
 2. **Bahn:** Vier Farbpunkte (`OrbitDots`, 22 pt), die aktuelle Bahn ist markiert (Ring und Glanz). Antippen legt die Aufgabe auf diese Bahn und zuoberst in ihr Band.
    - Bei Datum ausgegraut, mit Fusszeile «Mit Datum wandert die Aufgabe von selbst.».
    - In «Irgendwann» ist kein Punkt markiert; ein Punkt holt die Aufgabe in den Kreis.
-   - **Stoppuhr direkt darunter** (eigener Abschnitt, nur bei offenen Aufgaben; Stefan, 9.12.2026): Knopf über die volle Breite (`StopwatchButton`). Aus: Symbol `stopwatch` in Glut, «Stoppuhr starten» halbfett. Läuft: Symbol `stop.circle.fill`, «Stoppuhr anhalten» und rechts die laufende Zeit, alles in Glut.
+   - **Stoppuhr direkt darunter** (eigener Abschnitt, nur bei offenen Aufgaben; Stefan, 9.12.2026): nur Symbole, kein Text (`StopwatchButton`). Runde Knöpfe 44 pt, Symbol in Glut auf Glut 14 %. VoiceOver: «Start», «Pause», «Weiter», «Stopp».
+     - Ruht: ▶ `play.fill` (Start).
+     - Läuft: ⏸ `pause.fill` und ⏹ `stop.fill`, rechts die laufende Gesamtzeit der Aufgabe (wie auf dem Sperrbildschirm), Glut, title3 halbfett.
+     - Pausiert: ▶ (Weiter) und ⏹, rechts die eingefrorene Zeit in Grau.
 3. **Planen:**
    - Priorität (Keine/Niedrig/Mittel/Hoch).
    - Datum (Tag, Uhrzeit, Erinnern).
@@ -332,6 +335,8 @@ Formular mit «Fertig». Abschnitte in dieser Reihenfolge:
 - Es läuft immer nur eine Stoppuhr; eine neue hält die alte an.
 - Beim Anhalten entsteht ein Zeiteintrag (gerundete Minuten, erst ab 1 Minute).
 - Erledigen hält die Uhr an.
+- **Pause** (Details oder Sperrbildschirm, `Actions.pauseTimer`): bucht die Zeit bis jetzt wie Anhalten; die Aufgabe bleibt Fokus (Sonne, Live Activity) mit eingefrorener Zeit. **Weiter** startet die Uhr neu, **Stopp** beendet die Pause (`Actions.endTimer`).
+- Der Pausezustand liegt in UserDefaults (`pausedUID`, `pausedSeconds`) und überlebt einen Neustart der App. Er wird nicht über iCloud abgeglichen.
 
 ### Zeit
 

@@ -11,9 +11,16 @@ import ActivityKit
 enum FocusActivity {
     static let log = Logger(subsystem: "ch.stefanhochuli.plan", category: "FocusActivity")
 
-    /// task paused from the lock screen: its activity stays, with the time frozen
-    static var pausedUID: String?
-    static var pausedSeconds: Double = 0
+    /// paused task (details or lock screen): its activity stays, with the time frozen.
+    /// Kept in UserDefaults, so a pause survives quitting the app (Stefan, 9.12.2026).
+    static var pausedUID: String? {
+        get { UserDefaults.standard.string(forKey: "pausedUID") }
+        set { UserDefaults.standard.set(newValue, forKey: "pausedUID") }
+    }
+    static var pausedSeconds: Double {
+        get { UserDefaults.standard.double(forKey: "pausedSeconds") }
+        set { UserDefaults.standard.set(newValue, forKey: "pausedSeconds") }
+    }
 
     /// Called once at app start: the lock-screen buttons run here, in the app's process.
     static func install(_ container: ModelContainer) {
@@ -97,11 +104,7 @@ enum FocusActivity {
             pausedUID = nil
             if !t.done { Actions.toggle(t, in: ctx) }
         case .pause:
-            let before = Double(Actions.spent(t, in: ctx) * 60)
-            let run = t.timerStart.map { Date().timeIntervalSince($0) } ?? 0
-            pausedSeconds = before + run
-            pausedUID = t.uid
-            Actions.stopTimer(t, in: ctx)
+            Actions.pauseTimer(t, in: ctx)
         case .resume:
             pausedUID = nil
             let all = (try? ctx.fetch(FetchDescriptor<PlanTask>())) ?? []

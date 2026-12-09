@@ -119,6 +119,21 @@ enum Actions {
         FocusActivity.refresh(ctx)
     }
 
+    /// Pause: the time so far is booked like a stop, the task stays the focus with its time frozen.
+    static func pauseTimer(_ t: PlanTask, in ctx: ModelContext) {
+        let before = Double(spent(t, in: ctx) * 60)
+        let run = t.timerStart.map { Date().timeIntervalSince($0) } ?? 0
+        FocusActivity.pausedSeconds = before + run
+        FocusActivity.pausedUID = t.uid
+        stopTimer(t, in: ctx)
+    }
+
+    /// Stop (also from a pause): ends the focus.
+    static func endTimer(_ t: PlanTask, in ctx: ModelContext) {
+        if FocusActivity.pausedUID == t.uid { FocusActivity.pausedUID = nil }
+        if t.timerStart != nil { stopTimer(t, in: ctx) } else { FocusActivity.refresh(ctx) }
+    }
+
     /// Returns the logged minutes (0 when under a minute, then nothing is logged).
     @discardableResult
     static func stopTimer(_ t: PlanTask, in ctx: ModelContext) -> Int {

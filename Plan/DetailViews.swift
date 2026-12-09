@@ -345,37 +345,61 @@ struct NotesEditor: View {
     #endif
 }
 
-/// Details: start or stop the stopwatch, full width; while it runs it shows the time.
+/// Details: the stopwatch as symbols only (Stefan, 9.12.2026): ▶ start; running ⏸ and ⏹; paused ▶ (go on) and ⏹.
+/// The time is the whole time spent on the task, like on the lock screen.
 struct StopwatchButton: View {
     @Environment(\.modelContext) private var ctx
     @Bindable var task: PlanTask
     let all: [PlanTask]
+    @AppStorage("pausedUID") private var pausedUID = ""
+    @AppStorage("pausedSeconds") private var pausedSeconds = 0.0
+
     var body: some View {
         let start = task.timerStart
-        Button {
-            withAnimation(.snappy) {
-                if start != nil { Actions.stopTimer(task, in: ctx) } else { Actions.startTimer(task, all: all, in: ctx) }
+        let paused = start == nil && pausedUID == task.uid
+        HStack(spacing: 14) {
+            if start == nil {
+                symbol(paused ? "Weiter" : "Start", "play.fill") { Actions.startTimer(task, all: all, in: ctx) }
+            } else {
+                symbol("Pause", "pause.fill") { Actions.pauseTimer(task, in: ctx) }
             }
-        } label: {
-            HStack(spacing: 10) {
-                Image(systemName: start != nil ? "stop.circle.fill" : "stopwatch")
-                    .font(.title3)
+            if start != nil || paused {
+                symbol("Stopp", "stop.fill") { Actions.endTimer(task, in: ctx) }
+            }
+            Spacer(minLength: 8)
+            if let start {
+                let before = Double(Actions.spent(task, in: ctx) * 60)
+                Text(timerInterval: start.addingTimeInterval(-before)...Date.distantFuture, countsDown: false)
+                    .font(.title3.weight(.semibold).monospacedDigit())
                     .foregroundStyle(Theme.ember)
-                Text(start != nil ? "Stoppuhr anhalten" : "Stoppuhr starten")
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(start != nil ? Theme.ember : Color.primary)
-                Spacer(minLength: 8)
-                if let start {
-                    Text(timerInterval: start...Date.distantFuture, countsDown: false)
-                        .font(.body.weight(.semibold).monospacedDigit())
-                        .foregroundStyle(Theme.ember)
-                        .frame(minWidth: 70, alignment: .trailing)
-                }
+                    .frame(minWidth: 80, alignment: .trailing)
+            } else if paused {
+                Text(Self.clock(pausedSeconds))
+                    .font(.title3.weight(.semibold).monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel("pausiert, \(Self.clock(pausedSeconds))")
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .animation(.snappy, value: start)
+        .animation(.snappy, value: paused)
+    }
+
+    private func symbol(_ name: String, _ image: String, _ act: @escaping () -> Void) -> some View {
+        Button { withAnimation(.snappy) { act() } } label: {
+            Image(systemName: image)
+                .font(.title2)
+                .foregroundStyle(Theme.ember)
+                .frame(width: 44, height: 44)
+                .background(Circle().fill(Theme.ember.opacity(0.14)))
+                .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(start != nil ? "Stoppuhr anhalten" : "Stoppuhr starten")
+        .accessibilityLabel(name)
+    }
+
+    static func clock(_ sec: Double) -> String {
+        let s = Int(sec)
+        return s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) : String(format: "%d:%02d", s / 60, s % 60)
     }
 }
