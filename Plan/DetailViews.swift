@@ -58,10 +58,8 @@ struct TaskDetailView: View {
         @Bindable var t = t
         Form {
             Section {
-                TextField("Titel", text: $t.title, axis: .vertical)
-                    .font(.title3.weight(.semibold))
-                TextField("Notizen", text: $t.body, axis: .vertical)
-                    .lineLimit(3...12)
+                TitleField(text: $t.title)
+                NotesEditor(text: $t.body)
             }
 
             Section {
@@ -254,8 +252,8 @@ struct AppointmentDetailView: View {
         @Bindable var a = a
         Form {
             Section {
-                TextField("Titel", text: $a.title, axis: .vertical).font(.title3.weight(.semibold))
-                TextField("Notizen", text: $a.body, axis: .vertical).lineLimit(3...12)
+                TitleField(text: $a.title)
+                NotesEditor(text: $a.body)
             }
             Section {
                 DatePicker("Tag", selection: Binding<Date>(get: { Day.date(a.day) }, set: { a.day = Day.key($0) }), displayedComponents: .date)
@@ -291,4 +289,62 @@ struct AppointmentDetailView: View {
             }
         }
     }
+}
+
+/// Title of a task or appointment: left-aligned, full width, no row label (Mac forms otherwise put
+/// "Titel" on the left and the text on the right). Stefan, 9.12.2026.
+struct TitleField: View {
+    @Binding var text: String
+    var body: some View {
+        TextField("Titel", text: $text, prompt: Text("Titel"), axis: .vertical)
+            .labelsHidden()
+            .textFieldStyle(.plain)
+            .font(.title3.weight(.semibold))
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityLabel("Titel")
+    }
+}
+
+/// Notes as a real writing field: left-aligned, full width, about six lines high, grows with the text,
+/// Return makes a new line.
+struct NotesEditor: View {
+    @Binding var text: String
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            TextEditor(text: $text)
+                .font(.body)
+                .scrollContentBackground(.hidden)
+                .scrollDisabled(true)                    // grows with the text instead of scrolling inside
+                .frame(minHeight: 132, alignment: .topLeading)
+                .padding(.horizontal, editorInset)
+            if text.isEmpty {
+                Text("Notizen")
+                    .font(.body)
+                    .foregroundStyle(.tertiary)
+                    .padding(.top, placeholderTop)
+                    .padding(.leading, placeholderLeading)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
+        #if os(macOS)
+        .padding(6)
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.primary.opacity(0.04)))
+        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.primary.opacity(0.10)))
+        #endif
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityLabel("Notizen")
+    }
+
+    // TextEditor has its own text inset: line the placeholder up with the first character
+    #if os(macOS)
+    private let editorInset: CGFloat = 0
+    private let placeholderTop: CGFloat = 0
+    private let placeholderLeading: CGFloat = 5
+    #else
+    private let editorInset: CGFloat = -5
+    private let placeholderTop: CGFloat = 8
+    private let placeholderLeading: CGFloat = 0
+    #endif
 }

@@ -196,7 +196,10 @@ struct NewEntrySheet: View {
 
                 if kind == 0 {
                     Section {
-                        TextField("Was geht dir durch den Kopf?", text: $text, axis: .vertical)
+                        TextField("Aufgabe", text: $text, prompt: Text("Was geht dir durch den Kopf?"), axis: .vertical)
+                            .labelsHidden()
+                            .textFieldStyle(.plain)
+                            .multilineTextAlignment(.leading)
                             .focused($focused)
                             .onSubmit(add)
                     } footer: {
@@ -204,7 +207,11 @@ struct NewEntrySheet: View {
                     }
                 } else {
                     Section {
-                        TextField("Titel", text: $text).focused($focused)
+                        TextField("Titel", text: $text, prompt: Text("Titel"))
+                            .labelsHidden()
+                            .textFieldStyle(.plain)
+                            .multilineTextAlignment(.leading)
+                            .focused($focused)
                         DatePicker("Datum", selection: $apptDate, displayedComponents: .date)
                         Toggle("Uhrzeit", isOn: $apptHasTime)
                         if apptHasTime { DatePicker("Beginn", selection: $apptTime, displayedComponents: .hourAndMinute) }

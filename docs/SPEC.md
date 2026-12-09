@@ -193,8 +193,8 @@ Datei `Plan/OrbitView.swift`. Gilt für iPhone, iPad und Mac. Was auf iPad und M
 Eingabewege:
 - Feld im Orbit.
 - Blatt «Neu»: Segment Aufgabe/Termin.
-  - Aufgabe: Feld mit Kürzel.
-  - Termin: Titel, Datum, Uhrzeit ein/aus, Beginn.
+  - Aufgabe: Feld mit Kürzel, linksbündig ohne Zeilenbeschriftung (Platzhalter «Was geht dir durch den Kopf?»).
+  - Termin: Titel (linksbündig, ohne Zeilenbeschriftung), Datum, Uhrzeit ein/aus, Beginn.
 
 Kürzel (wie Todoist, Reihenfolge egal):
 
@@ -272,7 +272,9 @@ Datei `Plan/BacklogView.swift`.
 
 Formular mit «Fertig». Abschnitte in dieser Reihenfolge:
 
-1. **Titel** und **Notizen**.
+1. **Titel** und **Notizen** (gleich beim Termin, iPhone, iPad und Mac):
+   - Titel: linksbündig, volle Breite, ohne Zeilenbeschriftung, Platzhalter «Titel», title3 halbfett, mehrzeilig (`TitleField`).
+   - Notizen: echtes Schreibfeld (`NotesEditor`, TextEditor), linksbündig, volle Breite, Platzhalter «Notizen», mindestens 132 pt hoch (etwa 6 Zeilen), wächst mit dem Text, Return macht eine neue Zeile. Auf dem Mac mit dezentem Hintergrund (4 % Primärfarbe) und feinem Rand (Radius 8).
 2. **Bahn:** Vier Farbpunkte (`OrbitDots`, 22 pt), die aktuelle Bahn ist markiert (Ring und Glanz). Antippen legt die Aufgabe auf diese Bahn und zuoberst in ihr Band.
    - Bei Datum ausgegraut, mit Fusszeile «Mit Datum wandert die Aufgabe von selbst.».
    - In «Irgendwann» ist kein Punkt markiert; ein Punkt holt die Aufgabe in den Kreis.
@@ -302,7 +304,7 @@ Formular mit «Fertig». Abschnitte in dieser Reihenfolge:
 
 ### Termin
 
-- Titel und Notizen.
+- Titel und Notizen wie bei der Aufgabe (`TitleField`, `NotesEditor`).
 - Tag, Uhrzeit, Beginn, Erinnern.
 - Dauer.
 - Aktionen: Nach Arbeit/Privat, Termin löschen.
