@@ -27,7 +27,7 @@ Plan ersetzt Todoist und löst eine frühere Web-Version ab (Artifact «Plan» a
 | Sprache der Oberfläche | Deutsch (Schweiz), Datumsformat `de_CH`, Woche beginnt am Montag |
 
 Bauen:
-- Mac: `./app-bauen.sh`. Baut Release, signiert, nach `~/Applications/Plan.app`.
+- Mac: `./app-bauen.sh`. Baut Release, signiert, im Ordner `build.noindex/mac` und kopiert nach `~/Applications/Plan.app`. Alle Build-Ordner enden auf `.noindex`, damit Spotlight und Launchpad nur die installierte App zeigen.
 - iPhone: `xcodebuild … -allowProvisioningUpdates`, dann `xcrun devicectl device install app`.
 
 Die Ordnerstruktur und die Startargumente für Bildschirmfotos und Tests stehen in `CLAUDE.md`.

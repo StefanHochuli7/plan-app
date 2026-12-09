@@ -5,7 +5,7 @@
 # Nach dem ersten Start fragt iOS nach Mitteilungen: einmal «Nicht erlauben» tippen, dann ohne Datei erneut aufrufen.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-S="$1"; DATA="${2:-}"; D="${DERIVED:-build/sim}"
+S="$1"; DATA="${2:-}"; D="${DERIVED:-build.noindex/sim}"
 if [ -n "$DATA" ]; then
   xcodebuild -project Plan.xcodeproj -scheme Plan -destination "platform=iOS Simulator,id=$S" -derivedDataPath "$D" CODE_SIGNING_ALLOWED=NO -quiet build
   xcrun simctl uninstall "$S" ch.stefanhochuli.plan || true

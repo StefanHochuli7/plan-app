@@ -5,7 +5,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
-BUILD="build/mac"
+BUILD="build.noindex/mac"   # .noindex: Spotlight und Launchpad zeigen die Build-Kopie nicht
 ZIEL="$HOME/Applications"
 
 echo "1/2 Release-Build für den Mac ..."
