@@ -1,9 +1,14 @@
-#if os(iOS)
 import SwiftUI
 import SwiftData
+#if os(iOS)
 import UIKit
+private typealias PFont = UIFont
+#else
+import AppKit
+private typealias PFont = NSFont
+#endif
 
-// «Orbit», the circle on the iPhone: a night sky in ink. The sun in the middle is the task of now.
+// «Orbit», the circle (iPhone, iPad and Mac): a night sky in ink. The sun in the middle is the task of now.
 // Every other task is a planet on its orbit: Heute (glow), Woche (berry), Später (grey-blue).
 // Planets circle slowly. Holding a planet lifts it, dragging it onto another orbit moves the task.
 // Dated tasks move by themselves (placed by time). Two fingers turning the sky preview the time ahead.
@@ -20,9 +25,10 @@ private enum O {
     static let cap = [0, 10, 14, 18]                        // planets shown per orbit, the rest as "+ n"
     static let period: [Double] = [0, 360, 540, 720]        // seconds per turn
     static let base: [Double] = [0, -0.35, 0.9, 2.2]        // start angle per orbit
-    static let labelFont = UIFont.systemFont(ofSize: 11, weight: .medium)
-    static let labelH: CGFloat = 16
-    static let labelMaxW: CGFloat = 150
+    /// labels: 11 pt on the iPhone, 13 pt on iPad and Mac
+    @MainActor static var labelFont = PFont.systemFont(ofSize: 11, weight: .medium)
+    @MainActor static var labelH: CGFloat = 16
+    @MainActor static var labelMaxW: CGFloat = 150
     /// rho (0 = now … 1 = far) to an orbit radius, so dated tasks drift inward between the orbits
     static func radius(_ rho: Double) -> CGFloat {
         let k: [(Double, CGFloat)] = [(0, 0), (0.26, 70), (0.385, 96), (0.635, 140), (0.87, 184), (1.0, 194)]
@@ -59,8 +65,12 @@ struct OrbitPane: View {
     @Environment(\.modelContext) private var ctx
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let select: (Selection) -> Void
+    /// iPad and Mac: bigger sky and labels, drag lifts at once (mouse), hover, time slider
+    var wide = false
 
     @State private var frame = OrbitFrame()
+    @State private var hoverID: String?
+    @State private var sliderHours: Double = 0
     @State private var lift: LiftState?
     @State private var finger: CGPoint?
     @State private var startedAt = Date.distantPast
@@ -77,9 +87,10 @@ struct OrbitPane: View {
 
     private var area: Area { Area(rawValue: areaRaw) ?? .arbeit }
     /// one full turn previews a week
-    private var aheadHours: Double { max(0, spin) / (2 * .pi) * 24 * 7 }
+    private var aheadHours: Double { max(0, spin) / (2 * .pi) * 24 * 7 + sliderHours }
 
     var body: some View {
+        let _ = setFonts()
         TimelineView(.periodic(from: .now, by: 60)) { tl in
             let now = tl.date.addingTimeInterval(aheadHours * 3600)
             let items = radarItems(tasks: tasks, appts: appts, area: area, now: now)
@@ -95,15 +106,26 @@ struct OrbitPane: View {
         .safeAreaInset(edge: .top, spacing: 0) { header }
         .safeAreaInset(edge: .bottom) { bottomBar }
         .background(SkyBackground().ignoresSafeArea())
-        .toolbar(.hidden, for: .navigationBar)
-        .navigationTitle("Kreis")
+        #if os(iOS)
+        .toolbar(wide ? .automatic : .hidden, for: .navigationBar)
         .navigationBarTitleDisplayMode(.inline)
+        #endif
+        .navigationTitle("Kreis")
         .environment(\.colorScheme, .dark)
         .sheet(item: $listRing) { r in ringSheet(r.ring) }
         .sensoryFeedback(.impact(weight: .medium), trigger: lift?.id)
         .sensoryFeedback(.success, trigger: drops)
         .sensoryFeedback(.warning, trigger: refused)
         .onAppear(perform: demo)
+    }
+
+    private func setFonts() {
+        let size: CGFloat = wide ? 13 : 11
+        if O.labelFont.pointSize != size {
+            O.labelFont = PFont.systemFont(ofSize: size, weight: .medium)
+            O.labelH = wide ? 19 : 16
+            O.labelMaxW = wide ? 200 : 150
+        }
     }
 
     // MARK: header and footer
@@ -178,6 +200,7 @@ struct OrbitPane: View {
             HStack(spacing: 10) {
                 Image(systemName: "sparkle").foregroundStyle(Theme.sun)
                 TextField("Was geht dir durch den Kopf?", text: $text)
+                    .textFieldStyle(.plain)
                     .focused($typing)
                     .submitLabel(.done)
                     .onSubmit(add)
@@ -190,11 +213,33 @@ struct OrbitPane: View {
             }
             .padding(.horizontal, 18).padding(.vertical, 13)
             .timerBackground()
+            .frame(maxWidth: wide ? 560 : .infinity)
+            if wide { timeSlider }
         }
         .padding(.horizontal, 16).padding(.bottom, 8)
         .animation(.snappy, value: lift?.id)
         .animation(.snappy, value: refusedNote)
         .animation(.snappy, value: typing)
+    }
+
+    /// iPad and Mac: look ahead without the two-finger turn (mouse), up to a week
+    private var timeSlider: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "clock.arrow.circlepath").foregroundStyle(Theme.sun)
+            Slider(value: $sliderHours, in: 0...168, step: 1)
+                .tint(Theme.sun)
+                .accessibilityLabel("Zeit vordrehen")
+                .accessibilityValue(sliderHours < 1 ? "jetzt" : aheadText)
+            Button("Jetzt") { withAnimation(.snappy) { sliderHours = 0 } }
+                .buttonStyle(.plain)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(sliderHours < 1 ? .white.opacity(0.35) : Theme.sun)
+                .disabled(sliderHours < 1)
+                .keyboardShortcut(.escape, modifiers: [])
+        }
+        .padding(.horizontal, 16).padding(.vertical, 8)
+        .timerBackground()
+        .frame(maxWidth: 420)
     }
 
     private func hintChip(for l: LiftState) -> some View {
@@ -229,7 +274,7 @@ struct OrbitPane: View {
     // MARK: the sky
 
     private func scale(_ size: CGSize) -> CGFloat {
-        min(size.width / 400, size.height / 360).clamped(to: 0.7...1.6)
+        min(size.width / 400, size.height / 360).clamped(to: 0.7...(wide ? 2.2 : 1.6))
     }
 
     private func sky(items: [RadarItem], widths: [String: CGFloat], size: CGSize, t: Double) -> some View {
@@ -251,6 +296,12 @@ struct OrbitPane: View {
         .contentShape(Rectangle())
         .gesture(dragGesture)
         .simultaneousGesture(spinGesture)
+        .onContinuousHover { phase in
+            switch phase {
+            case .active(let p): hoverID = lift == nil ? hit(p)?.id : nil
+            case .ended: hoverID = nil
+            }
+        }
         .overlay(alignment: .bottom) { moreRow(lay.more).padding(.bottom, 6) }
     }
 
@@ -388,7 +439,9 @@ struct OrbitPane: View {
             .fill(O.color[p.ring])
             .overlay { if p.item.dated { Circle().strokeBorder(.white.opacity(0.75), lineWidth: 1) } }
             .frame(width: p.d, height: p.d)
-            .shadow(color: O.color[p.ring].opacity(0.8), radius: 3)
+            .scaleEffect(hoverID == p.id ? 1.7 : 1)
+            .shadow(color: O.color[p.ring].opacity(0.8), radius: hoverID == p.id ? 6 : 3)
+            .animation(.easeOut(duration: 0.12), value: hoverID == p.id)
             .opacity(lift?.id == p.id ? 0.2 : (dim ? 0.45 : 1))
             .position(p.p)
             .allowsHitTesting(false)
@@ -404,7 +457,8 @@ struct OrbitPane: View {
             Text(p.item.title).lineLimit(1).truncationMode(.tail)
         }
         .font(Font(O.labelFont))
-        .foregroundStyle(.white.opacity(p.ring == 3 ? 0.72 : 0.9))
+        .foregroundStyle(.white.opacity(hoverID == p.id ? 1 : (p.ring == 3 ? 0.72 : 0.9)))
+        .underline(hoverID == p.id)
         .frame(width: r.width, height: r.height, alignment: r.midX < p.p.x ? .trailing : (r.minX > p.p.x ? .leading : .center))
         .opacity(mine ? 0 : (dim ? 0.3 : 1))
         .position(x: r.midX, y: r.midY)
@@ -469,7 +523,9 @@ struct OrbitPane: View {
                 }
             }
             .navigationTitle(Theme.ringName[ring])     // VoiceOver; on screen the colour dot below
+            #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
+            #endif
             .toolbar {
                 ToolbarItem(placement: .principal) {
                     Circle().fill(O.color[ring]).frame(width: 14, height: 14).accessibilityLabel(Theme.ringName[ring])
@@ -478,6 +534,9 @@ struct OrbitPane: View {
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Fertig") { listRing = nil } } }
         }
         .presentationDetents([.medium, .large])
+        #if os(macOS)
+        .frame(minWidth: 380, minHeight: 420)
+        #endif
         .environment(\.colorScheme, .light)
     }
 
@@ -519,7 +578,12 @@ struct OrbitPane: View {
                 if startedAt == .distantPast { startedAt = Date(); finger = v.location; arm() }
                 finger = v.location
                 if lift != nil { lift?.loc = v.location; return }
-                if dist(v.location, v.startLocation) > 10 { token += 1 }   // moved before the hold: no lift
+                if dist(v.location, v.startLocation) > (wide ? 4 : 10) {
+                    token += 1                                     // phone: moved before the hold, no lift
+                    if wide, !spinning, !refusedNote, let it = hit(v.startLocation) {   // mouse: dragging lifts at once
+                        if it.dated { refuse() } else { lift = LiftState(id: it.id, title: it.title, loc: v.location); hoverID = nil }
+                    }
+                }
             }
             .onEnded { v in
                 if let l = lift {
@@ -541,14 +605,15 @@ struct OrbitPane: View {
         let tk = token
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
             guard tk == token, lift == nil, !spinning, let f = finger, startedAt != .distantPast, let it = hit(f) else { return }
-            if it.dated {
-                refused += 1
-                refusedNote = true
-                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { refusedNote = false }
-                return
-            }
+            if it.dated { refuse(); return }
             lift = LiftState(id: it.id, title: it.title, loc: f)
         }
+    }
+
+    private func refuse() {
+        refused += 1
+        refusedNote = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { refusedNote = false }
     }
 
     private var spinGesture: some Gesture {
@@ -614,4 +679,3 @@ private struct SeededRandom {
         return Double(state >> 11) / Double(1 << 53)
     }
 }
-#endif

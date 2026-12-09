@@ -85,7 +85,7 @@ Es gibt vier Bahnen. Index 0…3 von innen nach aussen. Die Namen erscheinen nur
 | 0 | Sonne #FFC93C | Jetzt | ≤ 0.26 |
 | 1 | Glut #E06F35 | Heute | ≤ 0.51 |
 | 2 | Beere #8E3B66 | Diese Woche | ≤ 0.76 |
-| 3 | Grau-Blau #9AA3BD (Lupe: Tinte #1F2A44) | Später | ≤ 1.0 |
+| 3 | Grau-Blau #9AA3BD | Später | ≤ 1.0 |
 
 Die Bahn hängt davon ab, ob die Aufgabe ein Datum hat:
 - **Ohne Datum:**
@@ -119,7 +119,7 @@ Fünf Orte (`Pane`), auf dem iPhone als Tabs unten, auf Mac und iPad als Seitenl
 
 | Ort | Symbol | iPhone | Mac / iPad |
 |---|---|---|---|
-| Kreis | circle.circle | Orbit (Abschnitt 6) | Lupe (Abschnitt 12) |
+| Kreis | circle.circle | Orbit (Abschnitt 6) | Orbit, grösser (Abschnitt 12) |
 | Heute | calendar.day.timeline.left | Tagesplan | Tagesplan |
 | Aufgaben | checklist | Aufgabenliste | Aufgabenliste |
 | Erledigt | checkmark.circle | nach Tag gruppiert | gleich |
@@ -127,8 +127,8 @@ Fünf Orte (`Pane`), auf dem iPhone als Tabs unten, auf Mac und iPad als Seitenl
 
 Weitere Bedienelemente:
 - **Bereich:** Den Standard-Bereich wählt die Uhr: werktags 7–18 Uhr Arbeit, sonst Privat. Danach wird die Wahl gespeichert (`@AppStorage("area")`). Der zuletzt offene Ort wird ebenfalls gespeichert.
-- **Werkzeugleiste** (alle Orte ausser Orbit):
-  - Bereich als Segment-Umschalter in der Mitte.
+- **Werkzeugleiste:**
+  - Bereich als Segment-Umschalter in der Mitte (nicht im Kreis, dort ist die Kopf-Kapsel). Auf dem iPhone hat der Kreis keine Werkzeugleiste.
   - «Neu» (+, ⌘N) öffnet das Blatt «Neue Aufgabe / Neuer Termin».
   - Im Zusatzmenü: «Daten aus Plan (Web) übernehmen …».
 - **Details:**
@@ -136,9 +136,9 @@ Weitere Bedienelemente:
   - Mac und iPad: als Inspector rechts (320–520 pt).
 - Die Akzentfarbe folgt dem Bereich: Arbeit = Tinte (dunkel: #CBD3E6), Privat = Beere (dunkel: #DE9DBE).
 
-## 6. Kreis auf dem iPhone: «Orbit»
+## 6. Kreis: «Orbit»
 
-Datei `Plan/OrbitView.swift`. Nur iPhone, also iOS mit kompakter Breite.
+Datei `Plan/OrbitView.swift`. Gilt für iPhone, iPad und Mac. Was auf iPad und Mac anders ist, steht in Abschnitt 12.
 
 ### Bild
 
@@ -250,7 +250,8 @@ Datei `Plan/BacklogView.swift`.
 ### Halten und ziehen
 
 - Halten hebt den Eintrag an, er folgt dem Finger. Es gibt keinen Bearbeiten-Modus.
-- In der Aufgabenliste gibt es **kein Kontextmenü**. Erledigte und Bereichs-Listen haben es weiter, mit Erledigt, Irgendwann, Verschieben, Bereich und Löschen.
+- iPhone und iPad: In der Aufgabenliste gibt es **kein Kontextmenü**. Die Liste «Erledigt» hat es weiter, mit Erledigt, Irgendwann, Verschieben, Bereich und Löschen.
+- Mac: Ziehen mit der Maus; das Kontextmenü (Rechtsklick) bleibt.
 - **Ablageziel:** Das Band der Zeile darüber gilt. Ganz oben gilt Bahn 0.
 - **Innerhalb des Bands:** neue Reihenfolge. `order` wird für das ganze Zielband neu nummeriert (0, 1, 2 …) und gespeichert. Haptik Erfolg.
 - **In ein anderes Band:** Die Aufgabe wechselt auch im Kreis auf diese Bahn.
@@ -325,7 +326,6 @@ Formular mit «Fertig». Abschnitte in dieser Reihenfolge:
 - Es läuft immer nur eine Stoppuhr; eine neue hält die alte an.
 - Beim Anhalten entsteht ein Zeiteintrag (gerundete Minuten, erst ab 1 Minute).
 - Erledigen hält die Uhr an.
-- Mac/iPad: Leiste mit laufender Zeit über dem Kreis (Glas).
 
 ### Zeit
 
@@ -362,19 +362,26 @@ Formular mit «Fertig». Abschnitte in dieser Reihenfolge:
 - Auf Stefans iPhone geprüft (9.12.2026).
 - Offen: Stefan hat noch nicht entschieden, ob der Knopf «Später» bleibt.
 
-## 12. Mac und iPad: Kreis mit Lupe
+## 12. Mac und iPad: Orbit
 
-Datei `Plan/LensCircle.swift`.
+Auch auf Mac und iPad ist der Kreis der Orbit aus Abschnitt 6 (seit 9.12.2026; die frühere Lupe ist entfernt). Unterschiede:
 
-- **Links der Kreis** als vier volle Farbringe (Sonne, Glut, Beere, Tinte) mit feinem Spalt in Hintergrundfarbe.
-  - Titel stehen in Zeilen innerhalb ihres Rings, ohne Überlappung. Was nicht passt, erscheint als «+ n».
-- **Lupe:** wie die Text-Lupe von iOS über dem Finger bzw. Mauszeiger. Kreis 92 pt, Titel darin etwa 19 pt. Die Aufgabe unter dem Finger steht voll ausgeschrieben.
-- **Ziehen:** 0.5 s halten hebt die Aufgabe an, Loslassen in einem anderen Ring verschiebt sie.
-- **Rechts die Liste** der Ringe:
-  - Filter «Alle» und vier Farbpunkte.
-  - Abschnittskopf mit Farbpunkt und Anzahl.
-  - Wischen «Näher» / «Später».
-- **[ungeprüft]** Filterleiste mit Farbpunkten und Kopf ohne Namen (Mac/iPad) nach dem Umbau vom 9.12.2026.
+- **Grösse:** Der Himmel wächst mit dem Fenster bis Faktor 2.2 (iPhone 1.6). Titel 13 pt, Zeilenhöhe 19 pt, höchstens 200 pt breit (iPhone 11 / 16 / 150).
+- **Kopf-Kapsel** wie auf dem iPhone. Die Werkzeugleiste zeigt im Kreis keinen Bereichs-Umschalter, nur «Neu» und den Import.
+- **Klick** auf Planet, Titel oder Sonne öffnet die Details im Inspector rechts.
+- **Ziehen mit der Maus:** Maus auf einem Planeten drücken und mehr als 4 pt bewegen hebt ihn sofort an, ohne Warten. Loslassen auf einer anderen Bahn verschiebt die Aufgabe. Stillhalten (0.4 s) geht weiter. Aufgaben mit Datum: Hinweis wie auf dem iPhone.
+- **Hover:** Der Planet unter dem Zeiger wird 1.7-mal grösser und leuchtet stärker; sein Titel wird weiss und unterstrichen.
+- **Zeit vordrehen:**
+  - Drehgeste auf dem Trackpad oder mit zwei Fingern auf dem iPad, wie auf dem iPhone.
+  - Zusätzlich ein Schieberegler unter dem Eingabefeld (Uhr-Symbol, 0 bis 168 Std in Stunden-Schritten).
+  - «Jetzt» oder die Esc-Taste setzt den Regler zurück.
+- **Eingabefeld** höchstens 560 pt breit. Enter schickt ab, ⌘N öffnet «Neu».
+- **Aufgabenliste:** gleiche Farbbänder; die Liste nutzt auch auf dem Mac den Stil `plain`.
+- Geprüft im iPad-Simulator (iPad Pro 13", hochkant): Orbit, Kopf-Kapsel, Schieberegler, angehobener Planet mit leuchtender Zielbahn. Bilder: `docs/screens/ipad-kreis.png`, `docs/screens/ipad-kreis-ziehen.png`.
+- **[ungeprüft]**
+  - Mac: Aussehen, Maus-Ziehen, Hover, Drehgeste, Schieberegler, Ziehen in der Aufgabenliste. Die Mac-App baut fehlerfrei, gestartet habe ich sie nicht.
+  - iPad: Maus- und Hover-Verhalten sowie das Querformat.
+- Bekannt: Im iPad-Simulator (hochkant, Seitenleiste offen) ist die Werkzeugleiste der Detailspalte nicht zu sehen. Das ist schon vor dieser Änderung so; die Ursache ist offen.
 
 ## 13. Erinnerungen und Import
 

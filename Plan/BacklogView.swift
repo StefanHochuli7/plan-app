@@ -75,9 +75,7 @@ struct TaskListView: View {
         }
         .sensoryFeedback(.success, trigger: moved)
         .sensoryFeedback(.warning, trigger: refused)
-        #if os(iOS)
         .listStyle(.plain)
-        #endif
         .environment(\.defaultMinListRowHeight, 0)   // the thin colour strips that open each band
         .overlay {
             if list.isEmpty {
@@ -332,7 +330,11 @@ struct TaskRow: View {
                 .tint(Theme.berry)
             }
         }
-        .contextMenu(movable ? nil : ContextMenu { menu })   // in the task list, holding starts the drag instead
+        #if os(iOS)
+        .contextMenu(movable ? nil : ContextMenu { menu })   // in the task list on iOS, holding starts the drag instead
+        #else
+        .contextMenu { menu }                                 // Mac: right click; dragging is separate
+        #endif
     }
 
     @ViewBuilder private var menu: some View {

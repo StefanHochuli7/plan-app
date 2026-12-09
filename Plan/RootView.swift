@@ -92,7 +92,7 @@ struct RootView: View {
         } detail: {
             NavigationStack {
                 paneView(Pane(rawValue: paneRaw) ?? .kreis)
-                    .toolbar { toolbar }
+                    .toolbar { toolbar(area: paneRaw != Pane.kreis.rawValue) }
                     .inspector(isPresented: Binding(get: { selection != nil }, set: { if !$0 { selection = nil } })) {
                         detail
                             .inspectorColumnWidth(min: 320, ideal: 380, max: 520)
@@ -108,7 +108,7 @@ struct RootView: View {
             ForEach(Pane.allCases) { p in
                 NavigationStack {
                     // Orbit brings its own header (area and date)
-                    if p == .kreis { paneView(p) } else { paneView(p).toolbar { toolbar } }
+                    if p == .kreis { paneView(p) } else { paneView(p).toolbar { toolbar(area: true) } }
                 }
                 .tabItem { Label(p.title, systemImage: p.symbol) }
                 .tag(p.rawValue)
@@ -145,7 +145,9 @@ struct RootView: View {
         }
     }
 
-    @ToolbarContentBuilder private var toolbar: some ToolbarContent {
+    /// `area`: the area picker; the orbit has its own (the header capsule)
+    @ToolbarContentBuilder private func toolbar(area showArea: Bool) -> some ToolbarContent {
+        if showArea {
         ToolbarItem(placement: .principal) {
             Picker("Bereich", selection: $areaRaw) {
                 ForEach(Area.allCases) { a in
@@ -154,6 +156,7 @@ struct RootView: View {
             }
             .pickerStyle(.segmented)
             .fixedSize()
+        }
         }
         ToolbarItem(placement: .primaryAction) {
             Button { adding = true } label: { Label("Neu", systemImage: "plus") }

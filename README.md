@@ -5,7 +5,7 @@ SwiftUI-App (iOS 17 / macOS 14) mit SwiftData. Die Daten liegen in Stefans priva
 
 **Stand (9.12.2026):** Läuft signiert auf Stefans iPhone und als Mac-App (`~/Applications/Plan.app`), iCloud-Abgleich in Betrieb.
 iPhone: Kreis «Orbit», Aufgabenliste mit Farbbändern und Ziehen, Farbwahl beim Eintrag, Live Activity «Fokus».
-Mac und iPad: Kreis mit Lupe. Die vollständige Beschreibung steht in [`docs/SPEC.md`](docs/SPEC.md); sie wird bei jeder Änderung nachgeführt.
+Mac und iPad: derselbe Orbit, grösser, mit Maus, Hover und Zeit-Regler. Die vollständige Beschreibung steht in [`docs/SPEC.md`](docs/SPEC.md); sie wird bei jeder Änderung nachgeführt.
 
 ## Bauen (auf dem Mac)
 
@@ -33,9 +33,8 @@ Bereits vorhandene Einträge (gleiche ID) werden übersprungen. Persönliche Exp
 | `Model.swift` | Datenmodell: Aufgaben, Termine, Zeiteinträge, gespeicherte Ansichten |
 | `Day.swift` | Tage, Dauer, Wiederholen, Eingabe-Kürzel, Lage im Kreis |
 | `Actions.swift` | Erledigen, Wiederholen, Verschieben, Stoppuhr, Aufräumen |
-| `CirclePane.swift` | Kreis-Ort: Orbit (iPhone) oder Lupe (Mac/iPad), Ringliste, Lage im Kreis |
-| `OrbitView.swift` | Orbit auf dem iPhone: Bahnen, Planeten, Ziehen, Zeitvorschau, Eingabe mit Farbwahl |
-| `LensCircle.swift` | Kreis mit Lupe für Mac und iPad |
+| `CirclePane.swift` | Kreis-Ort (Orbit auf allen Geräten), Ringliste, Lage im Kreis |
+| `OrbitView.swift` | Orbit (iPhone, iPad, Mac): Bahnen, Planeten, Ziehen, Zeitvorschau, Eingabe mit Farbwahl |
 | `RootView.swift` | Tabs bzw. Seitenleiste, Werkzeugleiste, Blatt «Neu», Stoppuhr-Leiste |
 | `FocusActivity.swift` | Live Activity «Fokus» starten, nachführen, Knöpfe |
 | `BacklogView.swift` | Aufgabenliste: Farbbänder, Halten und Ziehen, Suche, Filter, Ansichten; Farbpunkte; Erledigt; Zeit |

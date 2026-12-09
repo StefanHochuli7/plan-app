@@ -180,14 +180,31 @@ extension Selection {
 
 // MARK: - Pane
 
-/// The circle pane. iPhone: circle on top, the native list of its rings below.
-/// Mac and iPad: circle on the left, list on the right.
+/// A lifted task while it is being dragged.
+struct LiftState: Equatable {
+    var id: String
+    var title: String
+    var loc: CGPoint
+}
+
+/// Puts an undated task into a ring, keeping its direction on the circle.
+@MainActor
+func moveToRing(_ uid: String, ring: Int, tasks: [PlanTask]) {
+    guard let t = tasks.first(where: { $0.uid == uid }), t.due == nil else { return }
+    let x = t.posX ?? cos(radarAngle(uid)) * 0.87, y = t.posY ?? sin(radarAngle(uid)) * 0.87
+    let a = atan2(y, x)
+    let mid = [0.13, 0.385, 0.635, 0.87][max(0, min(3, ring))]
+    t.posX = cos(a) * mid; t.posY = sin(a) * mid
+}
+
+extension Comparable {
+    func clamped(to r: ClosedRange<Self>) -> Self { min(max(self, r.lowerBound), r.upperBound) }
+}
+
+/// The circle pane: «Orbit» on every device (iPhone, iPad, Mac; Stefan, 9.12.2026).
 struct CirclePane: View {
-    @Query private var tasks: [PlanTask]
-    @Query private var appts: [Appointment]
     let area: Area
     let select: (Selection) -> Void
-    @State private var ring: Int?
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
@@ -200,75 +217,5 @@ struct CirclePane: View {
         #endif
     }
 
-    var body: some View {
-        #if os(iOS)
-        if wide { lens } else { OrbitPane(select: select) }
-        #else
-        lens
-        #endif
-    }
-
-    private var lens: some View {
-        TimelineView(.periodic(from: .now, by: 60)) { tl in
-            let items = radarItems(tasks: tasks, appts: appts, area: area, now: tl.date)
-            wideLayout(items)
-        }
-        .safeAreaInset(edge: .bottom) { RunningTimer(select: select) }
-        .navigationTitle("Kreis")
-        #if os(macOS)
-        .navigationSubtitle(Day.longText(Day.today()))
-        #else
-        .navigationBarTitleDisplayMode(.inline)
-        #endif
-    }
-
-    private var hint: Text {
-        #if os(macOS)
-        Text("Mit der Maus über den Kreis fahren: die Lupe zeigt die Titel gross. Eine Aufgabe in einen anderen Ring ziehen, um sie zu verschieben.")
-        #else
-        Text("Finger auf den Kreis legen: die Lupe zeigt die Titel gross. Kurz stillhalten hebt eine Aufgabe an, dann in einen anderen Ring ziehen.")
-        #endif
-    }
-
-    /// Filter bar for the list: all rings or one, as colour dots (rings are not named on screen).
-    private var filterBar: some View {
-        HStack(spacing: 10) {
-            Button { withAnimation { ring = nil } } label: {
-                Text("Alle").font(.subheadline.weight(.semibold))
-                    .padding(.horizontal, 12).padding(.vertical, 6)
-                    .background(Capsule().fill(ring == nil ? Color.primary.opacity(0.12) : .clear))
-            }
-            .accessibilityAddTraits(ring == nil ? .isSelected : [])
-            ForEach(0..<4, id: \.self) { r in
-                Button { withAnimation { ring = r } } label: {
-                    Circle().fill(Theme.ringColor[r])
-                        .frame(width: 14, height: 14)
-                        .overlay(Circle().strokeBorder(.primary.opacity(0.15), lineWidth: 0.5))
-                        .padding(6)
-                        .background(Circle().strokeBorder(Theme.ringColor[r], lineWidth: ring == r ? 2 : 0))
-                        .frame(maxWidth: .infinity)
-                        .contentShape(Rectangle())
-                }
-                .accessibilityLabel(Theme.ringName[r])
-                .accessibilityAddTraits(ring == r ? .isSelected : [])
-            }
-        }
-        .buttonStyle(.plain)
-    }
-
-    private func wideLayout(_ items: [RadarItem]) -> some View {
-        HStack(spacing: 0) {
-            VStack(spacing: 16) {
-                LensCircle(items: items, select: select)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                hint.font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 520)
-            }
-            .padding(24)
-            List {
-                Section { filterBar }
-                RingList(items: items, only: ring, select: select)
-            }
-            .frame(width: 340)
-        }
-    }
+    var body: some View { OrbitPane(select: select, wide: wide) }
 }
