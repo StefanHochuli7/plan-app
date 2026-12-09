@@ -164,7 +164,8 @@ Datei `Plan/OrbitView.swift`. Gilt für iPhone, iPad und Mac. Was auf iPad und M
 
 ### Kopf-Kapsel
 
-- Zentrierte Glas-Kapsel unter der Dynamic Island. Darin der Bereich als Menü mit ⌄ (Papierweiss), darunter das Datum «Mittwoch, 9. Dezember» (Papier, Deckkraft 0.6).
+- Zentrierte Glas-Kapsel unter der Dynamic Island. Darin der Bereich (Papierweiss, ohne Pfeil), darunter das Datum «Mittwoch, 9. Dezember» (Papier, Deckkraft 0.6).
+- **Ein Tipp bzw. Klick auf die Kapsel schaltet direkt um** zwischen Arbeit und Privat, ohne Menü (iPhone, iPad, Mac). Der Bereichsname gleitet dabei nach oben hinaus, der neue kommt von unten (Animation snappy). Auf iOS gibt es die Haptik «selection».
 - Glas: Liquid Glass ab iOS 26, sonst Material.
 - Die Kapsel wächst mit der Schriftgrösse höchstens bis xxLarge.
 
@@ -416,7 +417,7 @@ Auch auf Mac und iPad ist der Kreis der Orbit aus Abschnitt 6 (seit 9.12.2026; d
 - VoiceOver:
   - Planeten und Titel sind Knöpfe mit Bahn-Hinweis.
   - Farbpunkte heissen Jetzt, Heute, Diese Woche, Später.
-  - Die Kopf-Kapsel sagt «Bereich: …, Datum».
+  - Die Kopf-Kapsel sagt «Bereich: X», als Wert das Datum, Hinweis «Antippen, um zu Y zu wechseln».
 - Bewegung reduzieren: Die Planeten stehen still.
 
 ## 15. Feste Regeln von Stefan (9.12.2026)
@@ -424,7 +425,7 @@ Auch auf Mac und iPad ist der Kreis der Orbit aus Abschnitt 6 (seit 9.12.2026; d
 0. Diese Spezifikation ist immer aktuell (siehe oben).
 1. Neue Einträge landen auf der äussersten Bahn und stehen in der Liste zuoberst in diesem Band. Bei Datum oder Zeit gilt die Zeit.
 2. Keine sichtbaren Namen für Bahnen und Bänder: nicht im Kreis, nicht als Titel, nicht in Filtern, nicht im Zieh-Hinweis. Nur VoiceOver.
-3. Die Kopfzeile im Orbit ist eine zentrierte Glas-Kapsel: Bereich über dem Datum.
+3. Die Kopfzeile im Orbit ist eine zentrierte Glas-Kapsel: Bereich über dem Datum. Antippen schaltet direkt den Bereich um, ohne Menü.
 4. Aufgabenliste: volle Farbbänder ohne Titel und Anzahl, halten und ziehen innerhalb und zwischen Bändern.
 5. Farbwahl beim Eintrag und in den Details mit vier Punkten. Standard ist aussen, bei Datum ausgegraut.
 6. Ich (Claude) baue und prüfe; Stefan testet. Kein Homebrew, kein XcodeGen. Die Mac-App startet Stefan selbst. Commits bleiben lokal, Stefan pusht mit GitHub Desktop. Nur Geprüftes behaupten.

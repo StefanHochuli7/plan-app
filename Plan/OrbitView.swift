@@ -130,33 +130,34 @@ struct OrbitPane: View {
 
     // MARK: header and footer
 
-    /// One centred glass capsule under the Dynamic Island: area (menu) over the date.
+    /// One centred glass capsule under the Dynamic Island: area over the date.
+    /// A tap switches straight to the other area (Stefan, 9.12.2026: no menu).
     private var header: some View {
-        Menu {
-            Picker("Bereich", selection: $areaRaw) {
-                ForEach(Area.allCases) { a in Text(a.title).tag(a.rawValue) }
-            }
+        Button {
+            withAnimation(.snappy) { areaRaw = area.other.rawValue }
         } label: {
             VStack(spacing: 1) {
-                HStack(spacing: 4) {
-                    Text(area.title).font(.subheadline.weight(.semibold))
-                    Image(systemName: "chevron.down")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(Theme.paper.opacity(0.6))
-                }
-                .foregroundStyle(Theme.paper)
+                Text(area.title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.paper)
+                    .id(area)
+                    .transition(.asymmetric(insertion: .move(edge: .bottom).combined(with: .opacity),
+                                            removal: .move(edge: .top).combined(with: .opacity)))
                 Text(Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide)))
                     .font(.caption)
                     .foregroundStyle(Theme.paper.opacity(0.6))
             }
             .lineLimit(1)
+            .clipped()
             .padding(.horizontal, 22).padding(.vertical, 7)
             .contentShape(Capsule())
             .timerBackground()
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Bereich: \(area.title), \(Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide)))")
-        .accessibilityHint("Antippen, um den Bereich zu wechseln")
+        .sensoryFeedback(.selection, trigger: areaRaw)
+        .accessibilityLabel("Bereich: \(area.title)")
+        .accessibilityValue(Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide)))
+        .accessibilityHint("Antippen, um zu \(area.other.title) zu wechseln")
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)   // grows with the text size, but stays a capsule
         .frame(maxWidth: .infinity)
         .padding(.top, 4).padding(.bottom, 6)
