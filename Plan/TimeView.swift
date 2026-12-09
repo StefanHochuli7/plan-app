@@ -6,11 +6,19 @@ import Charts
 /// Total on top, then the time per day (week, month) or per task (today), then per task as bars.
 struct TimeView: View {
     @Query private var entries: [TimeEntry]
+    @Query private var tasks: [PlanTask]
     let area: Area
     @AppStorage("timeRange") private var range = 0
     @State private var picked: String?
+    @State private var labelPick: String?
+
+    static let noLabel = "Ohne Label"
+    /// label colours: orbit colours without the berry (no violet), then lighter
+    static let labelColors: [Color] = [Theme.ember, Theme.sun, Color(hex: 0x9AA3BD), Theme.ink,
+                                       Theme.ember.opacity(0.55), Theme.sun.opacity(0.55), Color(hex: 0x9AA3BD).opacity(0.55), Theme.ink.opacity(0.55)]
 
     struct Row: Identifiable { let id: String; let title: String; let min: Int }
+    struct LabelRow: Identifiable { let id: String; let min: Int; let color: Color }
     struct DayRow: Identifiable { let id: String; let label: String; let min: Int }
 
     static let bar = Theme.ember
@@ -38,7 +46,21 @@ struct TimeView: View {
     var body: some View {
         let t = Day.today()
         let list = entries.filter { $0.areaRaw == area.rawValue && $0.day >= from && $0.day <= t }
-        let byTask = Dictionary(grouping: list, by: \.taskUID)
+        let labelsOf = Dictionary(tasks.map { ($0.uid, $0.labels) }, uniquingKeysWith: { a, _ in a })
+        func labels(_ uid: String) -> [String] {
+            let l = labelsOf[uid] ?? []
+            return l.isEmpty ? [Self.noLabel] : Array(Set(l))
+        }
+        var perLabel: [String: Int] = [:]
+        for e in list { for l in labels(e.taskUID) { perLabel[l, default: 0] += e.minutes } }
+        let labelOrder = perLabel.sorted { $0.key == Self.noLabel ? false : $1.key == Self.noLabel ? true : $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }
+        let labelRows = labelOrder.enumerated().map { i, kv in
+            LabelRow(id: kv.key, min: kv.value,
+                     color: kv.key == Self.noLabel ? Color.secondary.opacity(0.35) : Self.labelColors[i % Self.labelColors.count])
+        }
+        let shown = labelPick.flatMap { p in perLabel[p] == nil ? nil : p }
+        let taskList = shown == nil ? list : list.filter { labels($0.taskUID).contains(shown!) }
+        let byTask = Dictionary(grouping: taskList, by: \.taskUID)
             .map { Row(id: $0.key, title: $0.value.first?.title ?? "", min: $0.value.reduce(0) { $0 + $1.minutes }) }
             .sorted { $0.min > $1.min }
         let perDay = Dictionary(grouping: list, by: \.day).mapValues { $0.reduce(0) { $0 + $1.minutes } }
@@ -47,7 +69,7 @@ struct TimeView: View {
                    min: perDay[d] ?? 0)
         }
         let total = list.reduce(0) { $0 + $1.minutes }
-        List {
+        return List {
             Section {
                 Picker("Zeitraum", selection: $range) {
                     Text("Heute").tag(0); Text("Woche").tag(1); Text("Monat").tag(2)
@@ -72,11 +94,35 @@ struct TimeView: View {
                 .padding(.vertical, 6)
             }
 
-            Section("Nach Aufgabe") {
+            if !labelRows.isEmpty {
+                Section {
+                    labelChart(labelRows, total: total, shown: shown)
+                } header: {
+                    Text("Nach Label")
+                } footer: {
+                    Text("Mehrere Labels zählen bei jedem Label. Antippen filtert.")
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
+            Section {
                 if byTask.isEmpty {
                     Text("Keine Zeit erfasst.").foregroundStyle(.secondary)
                 } else {
                     taskChart(byTask)
+                }
+            } header: {
+                HStack {
+                    Text("Nach Aufgabe")
+                    if let l = shown {
+                        Spacer()
+                        Button { withAnimation(.snappy) { labelPick = nil } } label: {
+                            Label(l == Self.noLabel ? l : "@\(l)", systemImage: "xmark.circle.fill")
+                                .labelStyle(.titleAndIcon).font(.caption.weight(.semibold))
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("Filter \(l) aufheben")
+                    }
                 }
             }
         }
@@ -126,6 +172,55 @@ struct TimeView: View {
             }
         }
         .frame(height: 170)
+    }
+
+    /// Donut with the total in the middle, beside it the labels (tap filters "Nach Aufgabe").
+    private func labelChart(_ rows: [LabelRow], total: Int, shown: String?) -> some View {
+        let donut = Chart(rows) { r in
+            SectorMark(angle: .value("Minuten", r.min), innerRadius: .ratio(0.62), angularInset: 1.5)
+                .cornerRadius(4)
+                .foregroundStyle(r.color)
+                .opacity(shown == nil || shown == r.id ? 1 : 0.3)
+                .accessibilityLabel(r.id)
+                .accessibilityValue(Dur.text(r.min))
+        }
+        .chartLegend(.hidden)
+        .chartBackground { _ in
+            VStack(spacing: 0) {
+                Text(Dur.text(shown.flatMap { s in rows.first { $0.id == s }?.min } ?? total))
+                    .font(.subheadline.weight(.semibold)).monospacedDigit()
+                if let s = shown { Text(s == Self.noLabel ? s : "@\(s)").font(.caption2).foregroundStyle(.secondary).lineLimit(1) }
+            }
+            .padding(.horizontal, 20)
+        }
+        .frame(width: 150, height: 150)
+        let legend = VStack(alignment: .leading, spacing: 2) {
+            ForEach(rows) { r in
+                Button {
+                    withAnimation(.snappy) { labelPick = labelPick == r.id ? nil : r.id }
+                } label: {
+                    HStack(spacing: 8) {
+                        Circle().fill(r.color).frame(width: 10, height: 10)
+                        Text(r.id == Self.noLabel ? r.id : "@\(r.id)").lineLimit(1)
+                            .foregroundStyle(r.id == Self.noLabel ? .secondary : .primary)
+                        Spacer(minLength: 8)
+                        Text(Dur.text(r.min)).monospacedDigit().foregroundStyle(.secondary)
+                    }
+                    .font(.subheadline.weight(shown == r.id ? .semibold : .regular))
+                    .padding(.vertical, 5).padding(.horizontal, 6)
+                    .background(RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(shown == r.id ? r.color.opacity(0.18) : .clear))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(shown == r.id ? .isSelected : [])
+            }
+        }
+        return ViewThatFits(in: .horizontal) {
+            HStack(alignment: .center, spacing: 20) { donut; legend.frame(minWidth: 170) }
+            VStack(spacing: 14) { donut; legend }
+        }
+        .padding(.vertical, 6)
     }
 
     /// One horizontal bar per task, longest first, with the time at its end.

@@ -41,8 +41,8 @@ import SwiftData
     shot(TaskDetailView(uid: t.uid, close: {}), "mac-details.png", NSSize(width: 400, height: 640))
     shot(NewEntrySheet(area: .privat), "mac-neu.png", NSSize(width: 440, height: 320))
     UserDefaults.standard.set(1, forKey: "timeRange")
-    shot(NavigationStack { TimeView(area: .privat) }, "mac-zeit-woche.png", NSSize(width: 560, height: 820))
+    shot(NavigationStack { TimeView(area: .privat) }, "mac-zeit-woche.png", NSSize(width: 560, height: 1000))
     UserDefaults.standard.set(2, forKey: "timeRange")
-    shot(NavigationStack { TimeView(area: .privat) }, "mac-zeit-monat.png", NSSize(width: 560, height: 820))
+    shot(NavigationStack { TimeView(area: .privat) }, "mac-zeit-monat.png", NSSize(width: 560, height: 1000))
 }
 MainActor.assumeIsolated { run() }

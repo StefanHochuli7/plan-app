@@ -337,6 +337,8 @@ Datei `Plan/TimeView.swift` (Swift Charts).
 - «Total» gross (40 pt, gerundet, halbfett).
 - Woche und Monat: darunter ein Säulendiagramm je Tag (Woche Mo–So, Monat jeder Tag des Monats, Achse beschriftet bei 1, 8, 15, 22, 29). Farbe Glut, abgerundet (Radius 6 bzw. 3), Tage in der Zukunft blass (15 %). Höhe 170 pt. Rasterlinien fein gestrichelt bei halben oder ganzen Stunden, Beschriftung «30 Min», «1 Std».
 - Antippen oder Hover auf eine Säule zeigt Tag und Dauer in einem Schild darüber; die anderen Säulen werden blasser.
+- «Nach Label» (nur wenn Zeit erfasst): Ring (Donut, innen 62 %) mit dem Total in der Mitte, daneben (iPhone: darunter) die Labels als «@label» mit Farbpunkt und Dauer, absteigend, «Ohne Label» zuletzt in Grau. Farben der Reihe nach: Glut, Sonne, Grau-Blau #9AA3BD, Tinte, dann dieselben blasser (55 %); kein Violett. Zeit einer Aufgabe mit mehreren Labels zählt bei jedem Label (Fusszeile: «Mehrere Labels zählen bei jedem Label. Antippen filtert.»).
+- Antippen eines Labels filtert «Nach Aufgabe» auf dieses Label (Ring: andere Teile blass, Mitte zeigt Dauer und Label; im Kopf von «Nach Aufgabe» ein Knopf «@label ⊗» zum Aufheben). Nochmals antippen hebt den Filter auf.
 - «Nach Aufgabe»: waagrechte Balken (Glut mit Verlauf, 14 pt hoch, rund), längste zuerst, Titel darüber, Dauer am Balkenende. Leer: «Keine Zeit erfasst.»
 
 ### Live Activity «Fokus» (nur iPhone)
