@@ -24,6 +24,11 @@ Es gelten die Arbeitsregeln aus `~/App/TimeT/CLAUDE.md`, besonders: kein Homebre
 - `./app-bauen.sh` baut Release (signiert, Apple Development, Team D626G9UN84) und legt `Plan.app` nach `~/Applications`. Am 8.12.2026 geprüft: startet, iCloud-Berechtigungen sind in der Signatur.
 - Achtung Namensgleichheit: Die Web-Version ist als `~/Applications/Claude Apps/Plan.app` installiert. Die native App ist `~/Applications/Plan.app`.
 
+## Regeln von Stefan (verbindlich, 9.12.2026)
+1. Neue Einträge landen auf der äussersten Bahn und stehen in der Liste in diesem Abschnitt ganz oben (neueste zuerst, egal welche Sortierung). Ausnahme: Die Eingabe enthält Datum oder Zeit, dann nach der Zeit.
+2. Bahnen und Listenabschnitte haben keine sichtbaren Namen (kein «Jetzt», «Heute», «Woche», «Später»): nicht im Kreis, nicht als Abschnittstitel, nicht in Filtern, nicht im Zieh-Hinweis. Farbe und Anordnung genügen. Die Namen bleiben nur für VoiceOver (accessibilityLabel). Bahnfarben: Sonne #FFC93C, Glut #E06F35, Beere #8E3B66, Grau-Blau #9AA3BD.
+3. Die Kopfzeile im Kreis (iPhone) ist eine zentrierte Glas-Kapsel: Bereich (Menü) über dem Datum, Papierweiss.
+
 ## Fallstricke (nicht erneut herausfinden)
 1. (Nur mit App Sandbox) Eine Mac-App, die Claude aus seiner Shell startet (`open`, auch `osascript ... to quit`, wenn die App nicht läuft), darf cloudd nicht erreichen. Log: `launchd: denied lookup: name = com.apple.cloudd ... Sandbox restriction`, danach CKError 6. Stefan startet die App selbst (Dock/Finder), dann geht es.
 2. `log` ist in zsh ein eingebauter Befehl. Für Systemlogs `/usr/bin/log show` schreiben.
@@ -35,4 +40,4 @@ Es gelten die Arbeitsregeln aus `~/App/TimeT/CLAUDE.md`, besonders: kein Homebre
 8. Kreis: iPhone = «Orbit» (`Plan/OrbitView.swift`, 9.12.2026 von Stefan gewählt), iPad und Mac = Lupe (`Plan/LensCircle.swift`). Demo: `-demoOrbitDrag <n> -demoDragTo <ring>`, `-demoAhead <Stunden>`, `-demoLens YES`.
 9. Sperrbildschirm/Dynamic Island: Live Activity «Fokus» im Target `PlanWidget` (nur iOS, Ordner `PlanWidget/`, gemeinsamer Code in `Shared/`). Startet mit der Stoppuhr (`Plan/FocusActivity.swift`). Projektdatei mit `xcrun xcodeproj` bearbeitet (offizielles Werkzeug von Xcode). Einbetten und Abhängigkeit haben `"platforms": [ "ios" ]`, damit der Mac-Build die Erweiterung nicht baut.
 10. Live Activity: `Text(timerInterval:)` nie mit `.fixedSize()` – der Renderer (WidgetRenderer_Activities, läuft beim Simulator als Prozess auf dem Mac) stürzt dann ab (9.12.2026, Absturzbericht in ~/Library/Logs/DiagnosticReports). Feste Breite geben.
-11. Simulator: `xcrun simctl spawn <sim> defaults write ch.stefanhochuli.plan noCloud -bool YES` – sonst öffnet ein Tippen auf die Live Activity die App mit dem iCloud-Speicher, die findet keine laufende Stoppuhr und beendet die Activity. `-demoTimer <Titel>` startet eine Stoppuhr.
+11. Simulator: `-demoAdd <Text>` legt einen Eintrag an wie das Eingabefeld. `xcrun simctl spawn <sim> defaults write ch.stefanhochuli.plan noCloud -bool YES` – sonst öffnet ein Tippen auf die Live Activity die App mit dem iCloud-Speicher, die findet keine laufende Stoppuhr und beendet die Activity. `-demoTimer <Titel>` startet eine Stoppuhr.

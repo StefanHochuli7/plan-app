@@ -133,12 +133,13 @@ struct RingList: View {
                 Section {
                     ForEach(list) { it in row(it) }
                 } header: {
-                    HStack(spacing: 8) {
+                    HStack(spacing: 8) {     // rings are not named on screen (Stefan, 9.12.2026): colour only
                         RingMark(ring: ring)
-                        Text(Theme.ringName[ring])
                         Spacer()
                         Text("\(list.count)").monospacedDigit()
                     }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("\(Theme.ringName[ring]), \(list.count)")
                 }
             }
         }
@@ -229,17 +230,30 @@ struct CirclePane: View {
         #endif
     }
 
-    /// Native filter bar for the list: all rings or one.
+    /// Filter bar for the list: all rings or one, as colour dots (rings are not named on screen).
     private var filterBar: some View {
-        Picker("Ring", selection: Binding(get: { ring ?? -1 }, set: { v in withAnimation { ring = v < 0 ? nil : v } })) {
-            Text("Alle").tag(-1)
-            Text("Jetzt").tag(0)
-            Text("Heute").tag(1)
-            Text("Woche").tag(2)
-            Text("Später").tag(3)
+        HStack(spacing: 10) {
+            Button { withAnimation { ring = nil } } label: {
+                Text("Alle").font(.subheadline.weight(.semibold))
+                    .padding(.horizontal, 12).padding(.vertical, 6)
+                    .background(Capsule().fill(ring == nil ? Color.primary.opacity(0.12) : .clear))
+            }
+            .accessibilityAddTraits(ring == nil ? .isSelected : [])
+            ForEach(0..<4, id: \.self) { r in
+                Button { withAnimation { ring = r } } label: {
+                    Circle().fill(Theme.ringColor[r])
+                        .frame(width: 14, height: 14)
+                        .overlay(Circle().strokeBorder(.primary.opacity(0.15), lineWidth: 0.5))
+                        .padding(6)
+                        .background(Circle().strokeBorder(Theme.ringColor[r], lineWidth: ring == r ? 2 : 0))
+                        .frame(maxWidth: .infinity)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel(Theme.ringName[r])
+                .accessibilityAddTraits(ring == r ? .isSelected : [])
+            }
         }
-        .pickerStyle(.segmented)
-        .labelsHidden()
+        .buttonStyle(.plain)
     }
 
     private func wideLayout(_ items: [RadarItem]) -> some View {

@@ -66,7 +66,9 @@ struct TaskListView: View {
             let rings = Dictionary(radarItems(tasks: radar, appts: [], area: area, now: .now).map { ($0.id, $0.ring) },
                                    uniquingKeysWith: { a, _ in a })
             ForEach(0..<4, id: \.self) { r in
-                let part = radar.filter { (rings[$0.uid] ?? 3) == r }
+                // outermost section: newest first, whatever the sort (Stefan, 9.12.2026)
+                let part = r == 3 ? radar.filter { (rings[$0.uid] ?? 3) == 3 }.sorted { $0.created > $1.created }
+                                  : radar.filter { (rings[$0.uid] ?? 3) == r }
                 if !part.isEmpty {
                     Section {
                         ForEach(part) {
@@ -328,8 +330,7 @@ enum OrbitTint {
             Circle().fill(pure[r])
                 .frame(width: 9, height: 9)
                 .shadow(color: pure[r].opacity(0.6), radius: r == 0 ? 3 : 0)
-            Text(names[r]).foregroundStyle(text[r])
-            Text("\(count)").foregroundStyle(.secondary).monospacedDigit()
+            Text("\(count)").foregroundStyle(text[r]).monospacedDigit()   // no ring names on screen (Stefan, 9.12.2026)
         }
         .font(.subheadline.weight(.semibold))
         .textCase(nil)

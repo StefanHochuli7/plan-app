@@ -191,11 +191,17 @@ struct OrbitPane: View {
     private func hintChip(for l: LiftState) -> some View {
         let target = targetRing(l.loc)
         let current = ringOf(l.id)
+        // no words for the orbits (Stefan, 9.12.2026): from-colour → to-colour; the target orbit itself lights up
         let msg = target == current ? "Auf eine andere Bahn ziehen" : "Loslassen: auf \(O.orbitName[target])"
         return HStack(spacing: 8) {
-            Circle().fill(O.color[target]).frame(width: 9, height: 9)
-            Text(msg)
+            Circle().fill(O.color[current]).frame(width: 10, height: 10)
+            Image(systemName: "arrow.right").font(.caption.weight(.bold)).opacity(target == current ? 0.35 : 1)
+            Circle().fill(O.color[target]).frame(width: 14, height: 14)
+                .shadow(color: O.color[target], radius: target == current ? 0 : 5)
+                .opacity(target == current ? 0.35 : 1)
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(msg)
         .font(.footnote.weight(.semibold)).foregroundStyle(.white)
         .padding(.horizontal, 14).padding(.vertical, 8)
         .timerBackground()
@@ -347,7 +353,8 @@ struct OrbitPane: View {
             .frame(width: r * 1.62)
             if extra > 0 {
                 Button { listRing = RingSheet(ring: 0) } label: {
-                    Text("+ \(extra) im Jetzt")
+                    Text("+ \(extra)")
+                        .accessibilityLabel("\(extra) weitere im Jetzt")
                         .font(.system(size: 11, weight: .semibold))   // fixed like the planet labels; its space is reserved
                         .foregroundStyle(Theme.sun)
                         .padding(.horizontal, 8).padding(.vertical, 3)
@@ -424,7 +431,7 @@ struct OrbitPane: View {
                     Button { listRing = RingSheet(ring: k) } label: {
                         HStack(spacing: 5) {
                             Circle().fill(O.color[k]).frame(width: 7, height: 7)
-                            Text("+ \(more[k]!) \(Theme.ringName[k])")
+                            Text("+ \(more[k]!)")
                         }
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.white.opacity(0.85))
@@ -432,6 +439,7 @@ struct OrbitPane: View {
                         .timerBackground()
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel("\(more[k]!) weitere: \(Theme.ringName[k])")
                 }
             }
         }
@@ -450,8 +458,13 @@ struct OrbitPane: View {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { select(sel) }
                 }
             }
-            .navigationTitle(Theme.ringName[ring])
+            .navigationTitle(Theme.ringName[ring])     // VoiceOver; on screen the colour dot below
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .principal) {
+                    Circle().fill(O.color[ring]).frame(width: 14, height: 14).accessibilityLabel(Theme.ringName[ring])
+                }
+            }
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Fertig") { listRing = nil } } }
         }
         .presentationDetents([.medium, .large])

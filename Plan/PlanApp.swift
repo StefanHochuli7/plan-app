@@ -41,6 +41,12 @@ struct PlanApp: App {
                 try? ctx.save()
             }
         }
+        // Neuer Eintrag wie über das Eingabefeld: -demoAdd <Text> (Bereich aus -area)
+        if let q = UserDefaults.standard.string(forKey: "demoAdd") {
+            let area = Area(rawValue: UserDefaults.standard.string(forKey: "area") ?? "") ?? .arbeit
+            Actions.addTask(q, area: area, in: container.mainContext)
+            try? container.mainContext.save()
+        }
         #endif
     }
 
