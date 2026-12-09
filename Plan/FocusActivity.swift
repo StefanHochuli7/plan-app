@@ -1,6 +1,7 @@
 // Keeps the Live Activity «Fokus» (lock screen, Dynamic Island) in step with the stopwatch.
 // iPhone only; on the Mac every call does nothing.
 import Foundation
+import OSLog
 import SwiftData
 #if os(iOS)
 import ActivityKit
@@ -8,6 +9,8 @@ import ActivityKit
 
 @MainActor
 enum FocusActivity {
+    static let log = Logger(subsystem: "ch.stefanhochuli.plan", category: "FocusActivity")
+
     /// task paused from the lock screen: its activity stays, with the time frozen
     static var pausedUID: String?
     static var pausedSeconds: Double = 0
@@ -22,7 +25,10 @@ enum FocusActivity {
     /// Start, update or end the activity to match the running stopwatch.
     static func refresh(_ ctx: ModelContext) {
         #if os(iOS)
-        guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        guard ActivityAuthorizationInfo().areActivitiesEnabled else {
+            log.notice("Live Activities sind in den Einstellungen ausgeschaltet")
+            return
+        }
         let running = (try? ctx.fetch(FetchDescriptor<PlanTask>(predicate: #Predicate { $0.timerStart != nil })))?.first
         let shown: PlanTask?
         var paused: Double?
@@ -52,9 +58,24 @@ enum FocusActivity {
             }
         }
         if !found {
-            _ = try? Activity.request(attributes: PlanActivityAttributes(taskID: t.uid),
-                                      content: ActivityContent(state: state, staleDate: nil), pushType: nil)
+            do {
+                let a = try Activity.request(attributes: PlanActivityAttributes(taskID: t.uid),
+                                             content: ActivityContent(state: state, staleDate: nil), pushType: nil)
+                log.notice("Live Activity gestartet: \(a.id, privacy: .public)")
+            } catch {
+                log.error("Live Activity konnte nicht starten: \(String(describing: error), privacy: .public)")
+            }
         }
+        #endif
+    }
+
+    /// Debug: -activityCheck YES prints the state (for the device console); changes nothing.
+    static func check(_ ctx: ModelContext) {
+        #if os(iOS) && DEBUG
+        guard UserDefaults.standard.bool(forKey: "activityCheck") else { return }
+        let running = (try? ctx.fetch(FetchDescriptor<PlanTask>(predicate: #Predicate { $0.timerStart != nil }))) ?? []
+        let info = ActivityAuthorizationInfo()
+        print("FOKUS-CHECK enabled=\(info.areActivitiesEnabled) frequent=\(info.frequentPushesEnabled) laufend=\(running.count) activities=\(Activity<PlanActivityAttributes>.activities.count)")
         #endif
     }
 

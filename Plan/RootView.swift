@@ -73,7 +73,7 @@ struct RootView: View {
         .onChange(of: phase) { _, p in
             if p == .active { Actions.tidy(in: ctx); Notifications.reschedule(ctx); FocusActivity.refresh(ctx) }
         }
-        .onAppear { Actions.tidy(in: ctx); Notifications.reschedule(ctx); FocusActivity.refresh(ctx) }
+        .onAppear { Actions.tidy(in: ctx); Notifications.reschedule(ctx); FocusActivity.refresh(ctx); FocusActivity.check(ctx) }
     }
 
     // MARK: Mac and iPad
