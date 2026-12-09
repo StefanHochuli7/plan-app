@@ -69,6 +69,7 @@ struct TaskListView: View {
             Section {
                 ForEach(rows) { row in rowView(row) }
                     .onMove { from, to in move(rows, from: from, to: to) }
+                    .environment(\.rowMovable, true)
             }
             .listSectionSeparator(.hidden)
         }
@@ -260,6 +261,8 @@ struct TaskRow: View {
     @Environment(\.modelContext) private var ctx
     /// set on an orbit band: all text and marks in this one colour
     @Environment(\.bandInk) private var band
+    /// set in the task list: hold and drag moves the row, so no context menu there
+    @Environment(\.rowMovable) private var movable
     let task: PlanTask
     let select: (Selection) -> Void
 
@@ -329,7 +332,10 @@ struct TaskRow: View {
                 .tint(Theme.berry)
             }
         }
-        .contextMenu {
+        .contextMenu(movable ? nil : ContextMenu { menu })   // in the task list, holding starts the drag instead
+    }
+
+    @ViewBuilder private var menu: some View {
             Button(task.done ? "Wieder öffnen" : "Erledigt") { Actions.toggle(task, in: ctx) }
             if !task.done && task.repeatRule == nil {
                 Button(task.inCircle ? "Nach Irgendwann" : "In den Kreis holen") { Actions.setRadar(task, !task.inCircle) }
@@ -342,7 +348,6 @@ struct TaskRow: View {
             Button("Nach \(task.area.other.title)") { Actions.move(task) }
             Divider()
             Button("Löschen", role: .destructive) { Actions.delete(task, in: ctx) }
-        }
     }
 }
 
@@ -422,7 +427,12 @@ enum OrbitTint {
 }
 
 private struct BandInkKey: EnvironmentKey { static let defaultValue: Color? = nil }
+private struct RowMovableKey: EnvironmentKey { static let defaultValue = false }
 extension EnvironmentValues {
+    var rowMovable: Bool {
+        get { self[RowMovableKey.self] }
+        set { self[RowMovableKey.self] = newValue }
+    }
     var bandInk: Color? {
         get { self[BandInkKey.self] }
         set { self[BandInkKey.self] = newValue }
