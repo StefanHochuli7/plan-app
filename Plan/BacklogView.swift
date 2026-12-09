@@ -2,7 +2,7 @@ import SwiftUI
 import SwiftData
 
 /// The task list that replaces Todoist: a native list with search, filter menu,
-/// swipe actions, one section per orbit (Jetzt, Heute, Woche, Später, in the orbit colours) and "Irgendwann".
+/// swipe actions, one colour band per orbit, then "Irgendwann". Entries can be dragged within and between bands.
 struct TaskListView: View {
     @Environment(\.modelContext) private var ctx
     @Query private var tasks: [PlanTask]
@@ -15,6 +15,8 @@ struct TaskListView: View {
     @AppStorage("bl.sort") private var sort = "prio"
     @AppStorage("bl.labels") private var labelsRaw = ""
     @State private var naming = false
+    @State private var moved = 0
+    @State private var refused = 0
     @State private var viewName = ""
 
     static let sorts = [("prio", "Priorität"), ("datum", "Datum"), ("neu", "Neueste zuerst"), ("az", "Titel")]
@@ -63,35 +65,19 @@ struct TaskListView: View {
                     .font(.subheadline)
                 }
             }
-            let rings = Dictionary(radarItems(tasks: radar, appts: [], area: area, now: .now).map { ($0.id, $0.ring) },
-                                   uniquingKeysWith: { a, _ in a })
-            ForEach(0..<4, id: \.self) { r in
-                // outermost section: newest first, whatever the sort (Stefan, 9.12.2026)
-                let part = r == 3 ? radar.filter { (rings[$0.uid] ?? 3) == 3 }.sorted { $0.created > $1.created }
-                                  : radar.filter { (rings[$0.uid] ?? 3) == r }
-                if !part.isEmpty {
-                    // a full band in the orbit colour, no title, no count (Stefan, 9.12.2026)
-                    Section {
-                        ForEach(part) {
-                            TaskRow(task: $0, select: select)
-                                .environment(\.bandInk, OrbitTint.ink[r])
-                                .listRowBackground(OrbitTint.pure[r])
-                                .listRowSeparatorTint(OrbitTint.ink[r].opacity(0.22))
-                                .accessibilityHint(Theme.ringName[r])
-                        }
-                    }
-                    .listSectionSeparator(.hidden)
-                }
-            }
+            let rows = listRows(radar: radar, later: later)
             Section {
-                ForEach(later) { TaskRow(task: $0, select: select) }
-            } header: {
-                Label("Irgendwann", systemImage: "tray")
+                ForEach(rows) { row in rowView(row) }
+                    .onMove { from, to in move(rows, from: from, to: to) }
             }
+            .listSectionSeparator(.hidden)
         }
+        .sensoryFeedback(.success, trigger: moved)
+        .sensoryFeedback(.warning, trigger: refused)
         #if os(iOS)
         .listStyle(.plain)
         #endif
+        .environment(\.defaultMinListRowHeight, 0)   // the thin colour strips that open each band
         .overlay {
             if list.isEmpty {
                 if query.isEmpty { ContentUnavailableView("Keine Aufgaben", systemImage: "checklist", description: Text("Mit + legst du eine neue an.")) }
@@ -108,6 +94,109 @@ struct TaskListView: View {
             Button("Abbrechen", role: .cancel) { viewName = "" }
             Button("Sichern", action: saveView)
         } message: { Text("Speichert Priorität, Labels und Sortierung.") }
+    }
+
+    // MARK: bands and moving (Stefan, 9.12.2026)
+
+    /// One flat list so entries can be dragged across bands: a thin colour strip opens each band
+    /// (also when it is empty, so one can drop into it), then "Irgendwann".
+    enum ListRow: Identifiable {
+        case band(Int)
+        case task(PlanTask, ring: Int?)      // ring nil = Irgendwann
+        case later
+        var id: String {
+            switch self {
+            case .band(let r): return "band-\(r)"
+            case .task(let t, let r): return t.uid + "-" + (r.map(String.init) ?? "l")   // new id after a band change, so the row redraws in its new colour
+            case .later: return "later"
+            }
+        }
+    }
+
+    func listRows(radar: [PlanTask], later: [PlanTask]) -> [ListRow] {
+        let rings = Dictionary(radarItems(tasks: radar, appts: [], area: area, now: .now).map { ($0.id, $0.ring) },
+                               uniquingKeysWith: { a, _ in a })
+        var rows: [ListRow] = []
+        for r in 0..<4 {
+            let part = radar.filter { (rings[$0.uid] ?? 3) == r }.sorted { a, b in
+                if a.order != b.order { return a.order < b.order }
+                return r == 3 ? a.created > b.created : order(a, b)    // outermost: newest first
+            }
+            rows.append(.band(r))
+            rows += part.map { .task($0, ring: r) }
+        }
+        rows.append(.later)
+        rows += later.sorted { a, b in a.order != b.order ? a.order < b.order : order(a, b) }.map { .task($0, ring: nil) }
+        return rows
+    }
+
+    @ViewBuilder func rowView(_ row: ListRow) -> some View {
+        switch row {
+        case .band(let r):
+            Color.clear.frame(height: 6)
+                .listRowBackground(OrbitTint.pure[r])
+                .listRowSeparator(.hidden)
+                .listRowInsets(EdgeInsets())
+                .moveDisabled(true)
+                .accessibilityHidden(true)
+        case .task(let t, let r?):
+            TaskRow(task: t, select: select)
+                .environment(\.bandInk, OrbitTint.ink[r])
+                .listRowBackground(OrbitTint.pure[r])
+                .listRowSeparatorTint(OrbitTint.ink[r].opacity(0.22))
+                .accessibilityHint(Theme.ringName[r])
+        case .task(let t, nil):
+            TaskRow(task: t, select: select)
+        case .later:
+            Label("Irgendwann", systemImage: "tray")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .padding(.top, 14)
+                .listRowSeparator(.hidden)
+                .moveDisabled(true)
+        }
+    }
+
+    /// Dropped: the band is the one of the row above. Dated tasks keep their band (as in the orbit)
+    /// but can be reordered inside it. The new order is written for the whole target band.
+    func move(_ rows: [ListRow], from: IndexSet, to: Int) {
+        guard let i = from.first, case .task(let t, let oldRing) = rows[i] else { return }
+        var next = rows
+        next.move(fromOffsets: from, toOffset: to)
+        guard let j = next.firstIndex(where: { if case .task(let x, _) = $0 { return x === t } else { return false } }) else { return }
+        var target: Int? = 0
+        if j > 0 {
+            switch next[j - 1] {
+            case .band(let r): target = r
+            case .later: target = nil
+            case .task(_, let r): target = r
+            }
+        }
+        if target != oldRing {
+            if target == nil {
+                guard t.repeatRule == nil else { refused += 1; return }
+                Actions.setRadar(t, false)
+            } else if oldRing == nil {
+                Actions.setRadar(t, true)
+                if t.due == nil { moveToRing(t.uid, ring: target!, tasks: tasks) }
+            } else {
+                guard t.due == nil else { refused += 1; return }     // dated tasks move by themselves
+                moveToRing(t.uid, ring: target!, tasks: tasks)
+            }
+        }
+        // renumber the target band in its new order
+        var n = 0.0
+        var inBand = false
+        for row in next {
+            switch row {
+            case .band(let r): inBand = (r == target)
+            case .later: inBand = (target == nil)
+            case .task(let x, _):
+                if inBand { x.order = n; n += 1 }
+            }
+        }
+        try? ctx.save()
+        moved += 1
     }
 
     private var filterText: String {
@@ -337,5 +426,48 @@ extension EnvironmentValues {
     var bandInk: Color? {
         get { self[BandInkKey.self] }
         set { self[BandInkKey.self] = newValue }
+    }
+}
+
+/// Four orbit colour dots to choose an orbit, without names (Stefan, 9.12.2026).
+struct OrbitDots: View {
+    let selected: Int?
+    var disabled = false
+    var size: CGFloat = 22
+    let pick: (Int) -> Void
+
+    var body: some View {
+        HStack(spacing: size * 0.6) {
+            ForEach(0..<4, id: \.self) { r in
+                Button { pick(r) } label: {
+                    Circle().fill(OrbitTint.pure[r])
+                        .frame(width: size, height: size)
+                        .padding(4)
+                        .overlay(Circle().strokeBorder(OrbitTint.pure[r], lineWidth: selected == r ? 2.5 : 0))
+                        .shadow(color: selected == r ? OrbitTint.pure[r].opacity(0.7) : .clear, radius: 5)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Theme.ringName[r])
+                .accessibilityAddTraits(selected == r ? .isSelected : [])
+            }
+        }
+        .opacity(disabled ? 0.35 : 1)
+        .disabled(disabled)
+        .animation(.snappy, value: selected)
+    }
+}
+
+extension Actions {
+    /// Puts an undated task on an orbit (keeps its angle) and on top of that band in the list.
+    @MainActor static func place(_ t: PlanTask, ring: Int, in ctx: ModelContext) {
+        guard t.due == nil else { return }
+        t.inCircle = true
+        let x = t.posX ?? cos(radarAngle(t.uid)) * 0.87, y = t.posY ?? sin(radarAngle(t.uid)) * 0.87
+        let a = atan2(y, x)
+        let mid = [0.13, 0.385, 0.635, 0.87][max(0, min(3, ring))]
+        t.posX = cos(a) * mid; t.posY = sin(a) * mid
+        let first = (try? ctx.fetch(FetchDescriptor<PlanTask>(sortBy: [SortDescriptor(\.order)])))?.first?.order ?? 0
+        t.order = min(0, first) - 1
     }
 }

@@ -64,6 +64,19 @@ struct TaskDetailView: View {
                     .lineLimit(3...12)
             }
 
+            Section {
+                let ring = t.inCircle || t.repeatRule != nil
+                    ? radarItems(tasks: [t], appts: [], area: t.area, now: .now).first?.ring : nil
+                OrbitDots(selected: ring, disabled: t.due != nil) { r in
+                    withAnimation { Actions.place(t, ring: r, in: ctx) }
+                }
+                .frame(maxWidth: .infinity)
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("Bahn")
+            } footer: {
+                if t.due != nil { Text("Mit Datum wandert die Aufgabe von selbst.") }
+            }
+
             Section("Planen") {
                 Picker("Priorität", selection: $t.prio) {
                     Text("Keine").tag(4)

@@ -46,6 +46,8 @@ final class PlanTask {
     var body: String = ""
     var areaRaw: String = Area.arbeit.rawValue
     var created: Date = Date()
+    /// own order within a band of the task list (smaller = higher); new entries get the smallest
+    var order: Double = 0
     var done: Bool = false
     /// day key yyyy-MM-dd
     var doneOn: String? = nil

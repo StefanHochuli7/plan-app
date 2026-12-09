@@ -71,6 +71,7 @@ struct OrbitPane: View {
     @State private var spin: Double = 0          // two-finger turn, radians
     @State private var spinning = false
     @State private var text = ""
+    @State private var newRing = 3          // orbit for the next entry; outermost by default
     @State private var listRing: RingSheet?
     @FocusState private var typing: Bool
 
@@ -167,6 +168,13 @@ struct OrbitPane: View {
                     .font(.footnote.weight(.semibold)).foregroundStyle(.white)
                     .padding(.horizontal, 14).padding(.vertical, 8).timerBackground()
             }
+            if typing || !text.isEmpty {
+                OrbitDots(selected: newRing, size: 16) { newRing = $0 }
+                    .padding(.horizontal, 10).padding(.vertical, 2)
+                    .timerBackground()
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .accessibilityLabel("Bahn für den neuen Eintrag")
+            }
             HStack(spacing: 10) {
                 Image(systemName: "sparkle").foregroundStyle(Theme.sun)
                 TextField("Was geht dir durch den Kopf?", text: $text)
@@ -186,6 +194,7 @@ struct OrbitPane: View {
         .padding(.horizontal, 16).padding(.bottom, 8)
         .animation(.snappy, value: lift?.id)
         .animation(.snappy, value: refusedNote)
+        .animation(.snappy, value: typing)
     }
 
     private func hintChip(for l: LiftState) -> some View {
@@ -211,8 +220,9 @@ struct OrbitPane: View {
     private func add() {
         let s = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !s.isEmpty else { return }
-        Actions.addTask(s, area: area, in: ctx)
+        Actions.addTask(s, area: area, ring: newRing == 3 ? nil : newRing, in: ctx)
         text = ""
+        newRing = 3
         typing = false
     }
 

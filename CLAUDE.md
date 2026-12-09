@@ -28,6 +28,8 @@ Es gelten die Arbeitsregeln aus `~/App/TimeT/CLAUDE.md`, besonders: kein Homebre
 1. Neue Einträge landen auf der äussersten Bahn und stehen in der Liste in diesem Abschnitt ganz oben (neueste zuerst, egal welche Sortierung). Ausnahme: Die Eingabe enthält Datum oder Zeit, dann nach der Zeit.
 2. Bahnen und Listenabschnitte haben keine sichtbaren Namen (kein «Jetzt», «Heute», «Woche», «Später»): nicht im Kreis, nicht als Abschnittstitel, nicht in Filtern, nicht im Zieh-Hinweis. Farbe und Anordnung genügen. Die Namen bleiben nur für VoiceOver (accessibilityLabel). Bahnfarben: Sonne #FFC93C, Glut #E06F35, Beere #8E3B66, Grau-Blau #9AA3BD.
 3. Die Kopfzeile im Kreis (iPhone) ist eine zentrierte Glas-Kapsel: Bereich (Menü) über dem Datum, Papierweiss.
+4. Aufgabenliste: jede Bahn ist ein volles Farbband in der kräftigen Bahnfarbe, ohne Titel und ohne Anzahl. Einträge lassen sich halten und ziehen: innerhalb eines Bands (eigene Reihenfolge, Feld `PlanTask.order`, kleiner = weiter oben) und in ein anderes Band oder nach «Irgendwann» (dann wechselt die Bahn auch im Kreis). Aufgaben mit Datum wechseln das Band nicht (wie im Kreis).
+5. Farbwahl: beim Eingabefeld im Kreis und in den Aufgaben-Details vier Farbpunkte (`OrbitDots`). Ohne Wahl gilt die äusserste Bahn. Bei Aufgaben mit Datum ausgegraut.
 
 ## Fallstricke (nicht erneut herausfinden)
 1. (Nur mit App Sandbox) Eine Mac-App, die Claude aus seiner Shell startet (`open`, auch `osascript ... to quit`, wenn die App nicht läuft), darf cloudd nicht erreichen. Log: `launchd: denied lookup: name = com.apple.cloudd ... Sandbox restriction`, danach CKError 6. Stefan startet die App selbst (Dock/Finder), dann geht es.

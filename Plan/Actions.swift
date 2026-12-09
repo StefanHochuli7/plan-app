@@ -8,7 +8,7 @@ enum Actions {
 
     /// Quick entry: new tasks land on the radar (outer ring, or by time when dated).
     @discardableResult
-    static func addTask(_ text: String, area: Area, in ctx: ModelContext) -> PlanTask? {
+    static func addTask(_ text: String, area: Area, ring: Int? = nil, in ctx: ModelContext) -> PlanTask? {
         let p = ParsedEntry.parse(text)
         let title = String(p.title.prefix(200)).trimmingCharacters(in: .whitespaces)
         guard !title.isEmpty else { return nil }
@@ -21,7 +21,11 @@ enum Actions {
         t.latest = p.latest
         t.repeatRule = p.repeatRule
         t.inCircle = true
+        // on top of its band in the list (Stefan, 9.12.2026)
+        let first = (try? ctx.fetch(FetchDescriptor<PlanTask>(sortBy: [SortDescriptor(\.order)])))?.first?.order ?? 0
+        t.order = min(0, first) - 1
         ctx.insert(t)
+        if let r = ring, t.due == nil { place(t, ring: r, in: ctx) }   // colour chosen at the input
         Notifications.reschedule(ctx)
         return t
     }
