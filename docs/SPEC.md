@@ -1,6 +1,7 @@
 # Plan – Spezifikation
 
 Stand: 9.12.2026. Diese Datei beschreibt die App so, wie sie gebaut ist: genug, um sie gleich nachzubauen.
+Massgebliche, ausführlichere Fassung: Dokument SPEC.md im Claude-Projekt Plan; diese Datei wird mit ihr abgeglichen.
 Regel (Stefan): Jede Änderung an Verhalten, Design oder Daten führt im selben Commit den betroffenen Abschnitt hier nach.
 Markierung: **[ungeprüft]** heisst gebaut, aber nicht von Hand oder auf dem Gerät ausprobiert.
 

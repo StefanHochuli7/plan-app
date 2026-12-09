@@ -25,7 +25,7 @@ Es gelten die Arbeitsregeln aus `~/App/TimeT/CLAUDE.md`, besonders: kein Homebre
 - Achtung Namensgleichheit: Die Web-Version ist als `~/Applications/Claude Apps/Plan.app` installiert. Die native App ist `~/Applications/Plan.app`.
 
 ## Regeln von Stefan (verbindlich, 9.12.2026)
-0. Die Spezifikation `docs/SPEC.md` ist immer aktuell: Jede Änderung an Verhalten, Design oder Daten führt im selben Commit den betroffenen Abschnitt in `docs/SPEC.md` nach (Stefan: «Führe die Spezifikation immer zu jedem Zeitpunkt aktuell!»).
+0. Die Spezifikation `docs/SPEC.md` ist immer aktuell: Jede Änderung an Verhalten, Design oder Daten führt im selben Commit den betroffenen Abschnitt in `docs/SPEC.md` nach (Stefan: «Führe die Spezifikation immer zu jedem Zeitpunkt aktuell!»). Massgeblich ist das Dokument SPEC.md im Claude-Projekt «Plan» (pflegt der Projekt-Thread). Darum jede Meldung an @parent mit einem Abschnitt «SPEC-Änderung:» mit genau den geänderten Fakten (Werte, Verhalten, Dateinamen).
 1. Neue Einträge landen auf der äussersten Bahn und stehen in der Liste in diesem Abschnitt ganz oben (neueste zuerst, egal welche Sortierung). Ausnahme: Die Eingabe enthält Datum oder Zeit, dann nach der Zeit.
 2. Bahnen und Listenabschnitte haben keine sichtbaren Namen (kein «Jetzt», «Heute», «Woche», «Später»): nicht im Kreis, nicht als Abschnittstitel, nicht in Filtern, nicht im Zieh-Hinweis. Farbe und Anordnung genügen. Die Namen bleiben nur für VoiceOver (accessibilityLabel). Bahnfarben: Sonne #FFC93C, Glut #E06F35, Beere #8E3B66, Grau-Blau #9AA3BD.
 3. Die Kopfzeile im Kreis (iPhone) ist eine zentrierte Glas-Kapsel: Bereich (Menü) über dem Datum, Papierweiss.
