@@ -14,19 +14,19 @@ private typealias PFont = NSFont
 // Dated tasks move by themselves (placed by time). Two fingers turning the sky preview the time ahead.
 
 private enum O {
-    static let rx: [CGFloat] = [0, 96, 140, 184]           // orbit radii (x), at a width of 400 pt
+    static let rx: [CGFloat] = [62, 96, 140, 184]          // orbit radii (x), at a width of 400 pt; 0 = the yellow ring round the sun (a circle)
     /// ry = 0.78 rx; on tall screens the orbits open up to use the height (set per frame)
     @MainActor static var squash: CGFloat = 0.78
     static let sunR: CGFloat = 48
-    static let dot: [CGFloat] = [0, 8, 7, 5.5]              // planet diameters
+    static let dot: [CGFloat] = [8, 8, 7, 5.5]              // planet diameters
     static let later = Color(hex: 0x9AA3BD)
     static let color: [Color] = [Theme.sun, Theme.ember, Theme.berry, later]
     static let orbitName = ["die Sonne (Jetzt)", "die Heute-Bahn", "die Wochen-Bahn", "die Später-Bahn"]
-    static let cap = [0, 10, 14, 18]                        // planets shown per orbit, the rest as "+ n"
-    static let period: [Double] = [0, 360, 540, 720]        // seconds per turn
-    static let base: [Double] = [0, -0.35, 0.9, 2.2]        // start angle per orbit
+    static let cap = [8, 10, 14, 18]                        // planets shown per orbit, the rest as "+ n"
+    static let period: [Double] = [240, 360, 540, 720]        // seconds per turn
+    static let base: [Double] = [0.5, -0.35, 0.9, 2.2]        // start angle per orbit
     /// direction per orbit, neighbours run against each other (Stefan, 9.12.2026): 1 = counter-clockwise, -1 = clockwise
-    static let dir: [Double] = [0, 1, -1, 1]
+    static let dir: [Double] = [-1, 1, -1, 1]
     /// labels: 11 pt on the iPhone, 13 pt on iPad and Mac
     @MainActor static var labelFont = PFont.systemFont(ofSize: 11, weight: .medium)
     @MainActor static var labelH: CGFloat = 16
@@ -290,7 +290,7 @@ struct OrbitPane: View {
         let target = lift.map { targetRing($0.loc) }
         return ZStack(alignment: .topLeading) {
             ForEach(1..<4, id: \.self) { k in orbit(k, c: c, s: s, lit: target == k) }
-            sunView(sun, extra: lay.moreNow, c: c, s: s, lit: target == 0, t: t)
+            sunView(sun, c: c, s: s, lit: target == 0, t: t)
             ForEach(lay.planets) { p in planetView(p, dim: lift != nil && lift?.id != p.id) }
             ForEach(lay.planets.filter { $0.label != nil }) { p in labelView(p, dim: lift != nil) }
             if let l = lift { liftedView(l) }
@@ -312,13 +312,13 @@ struct OrbitPane: View {
         items.first { $0.running } ?? items.first { $0.ring == 0 }
     }
 
-    private struct Layout { var planets: [Planet]; var more: [Int: Int]; var moreNow: Int }
+    private struct Layout { var planets: [Planet]; var more: [Int: Int] }
 
     private func layout(items: [RadarItem], sunID: String?, widths: [String: CGFloat], size: CGSize, c: CGPoint, s: CGFloat, t: Double) -> Layout {
         var planets: [Planet] = []
         var more: [Int: Int] = [:]
-        let moreNow = items.filter { $0.ring == 0 && $0.id != sunID }.count
-        for k in 1...3 {
+        // ring 0: the other "now" tasks circle the sun on the yellow ring (Stefan, 9.12.2026)
+        for k in 0...3 {
             let all = items.filter { $0.ring == k && $0.id != sunID }
             let shown = Array(all.prefix(O.cap[k])).sorted { $0.ang < $1.ang }
             if all.count > shown.count { more[k] = all.count - shown.count }
@@ -326,18 +326,17 @@ struct OrbitPane: View {
             let turn = O.period[k] > 0 ? t / O.period[k] * 2 * .pi : 0
             for (i, it) in shown.enumerated() {
                 let a = O.base[k] + 2 * .pi * Double(i) / Double(n) - O.dir[k] * turn
-                let r = (it.dated ? O.radius(it.rho) : O.rx[k]) * s
-                let p = CGPoint(x: c.x + r * CGFloat(cos(a)), y: c.y + r * O.squash * CGFloat(sin(a)))
+                let r = (it.dated && k > 0 ? O.radius(it.rho) : O.rx[k]) * s
+                let p = CGPoint(x: c.x + r * CGFloat(cos(a)), y: c.y + r * (k == 0 ? 1 : O.squash) * CGFloat(sin(a)))
                 planets.append(Planet(item: it, ring: k, p: p, d: O.dot[k] * s))
             }
         }
         // labels: most urgent first, each at the first free place beside its planet
         let bounds = CGRect(origin: .zero, size: size).insetBy(dx: 6, dy: 4)
         var taken: [CGRect] = planets.map { CGRect(x: $0.p.x - $0.d / 2 - 2, y: $0.p.y - $0.d / 2 - 2, width: $0.d + 4, height: $0.d + 4) }
-        let sr = (O.sunR + 10) * s
-        taken.append(CGRect(x: c.x - sr, y: c.y - sr, width: 2 * sr, height: 2 * sr))
-        if moreNow > 0 {   // the "+ n im Jetzt" chip under the sun
-            taken.append(CGRect(x: c.x - 62, y: c.y + O.sunR * s + 20 * s - 14, width: 124, height: 28))
+        let sr = (O.sunR + 4) * s     // labels keep off the sun (a disc, so the corners stay free for the yellow ring)
+        func onSun(_ r: CGRect) -> Bool {
+            hypot(c.x - c.x.clamped(to: r.minX...r.maxX), c.y - c.y.clamped(to: r.minY...r.maxY)) < sr
         }
         let order = planets.indices.sorted { (planets[$0].ring, planets[$0].item.rho) < (planets[$1].ring, planets[$1].item.rho) }
         for i in order {
@@ -354,14 +353,14 @@ struct OrbitPane: View {
                 let below = CGRect(x: pl.p.x - w / 2, y: pl.p.y + half + 2, width: w, height: h)
                 let outward = pl.p.x >= c.x ? [right, left] : [left, right]
                 let vertical = pl.p.y >= c.y ? [below, above] : [above, below]
-                for r in outward + vertical where bounds.contains(r) && !taken.contains(where: { $0.intersects(r) }) {
+                for r in outward + vertical where bounds.contains(r) && !onSun(r) && !taken.contains(where: { $0.intersects(r) }) {
                     planets[i].label = r
                     taken.append(r.insetBy(dx: -3, dy: -1))
                     break search
                 }
             }
         }
-        return Layout(planets: planets, more: more, moreNow: moreNow)
+        return Layout(planets: planets, more: more)
     }
 
     private func labelWidth(_ s: String) -> CGFloat {
@@ -383,11 +382,13 @@ struct OrbitPane: View {
             .accessibilityHidden(true)
     }
 
-    private func sunView(_ it: RadarItem?, extra: Int, c: CGPoint, s: CGFloat, lit: Bool, t: Double) -> some View {
+    private func sunView(_ it: RadarItem?, c: CGPoint, s: CGFloat, lit: Bool, t: Double) -> some View {
         let r = O.sunR * s
         return ZStack {
             Circle().fill(Theme.sun.opacity(0.10)).frame(width: r * 3, height: r * 3).blur(radius: 18 * s)
-            Circle().stroke(Theme.sun.opacity(lit ? 0.95 : 0.35), lineWidth: lit ? 2 : 1).frame(width: (r + 9 * s) * 2, height: (r + 9 * s) * 2)
+            Circle().stroke(Theme.sun.opacity(lit ? 0.95 : 0.5), style: StrokeStyle(lineWidth: lit ? 2 : 1, dash: lit ? [] : [2.5, 4]))
+                .shadow(color: lit ? Theme.sun : .clear, radius: 6)
+                .frame(width: O.rx[0] * s * 2, height: O.rx[0] * s * 2)
             Circle()
                 .fill(RadialGradient(colors: [Theme.sun.mix(.white, 0.25), Theme.sun], center: .init(x: 0.4, y: 0.35),
                                      startRadius: 0, endRadius: r))
@@ -415,18 +416,6 @@ struct OrbitPane: View {
                 }
             }
             .frame(width: r * 1.62)
-            if extra > 0 {
-                Button { listRing = RingSheet(ring: 0) } label: {
-                    Text("+ \(extra)")
-                        .accessibilityLabel("\(extra) weitere im Jetzt")
-                        .font(.system(size: 11, weight: .semibold))   // fixed like the planet labels; its space is reserved
-                        .foregroundStyle(Theme.sun)
-                        .padding(.horizontal, 8).padding(.vertical, 3)
-                        .background(Capsule().fill(Theme.ink.opacity(0.7)))
-                }
-                .buttonStyle(.plain)
-                .offset(y: r + 20 * s)
-            }
         }
         .position(c)
         .accessibilityElement(children: .combine)

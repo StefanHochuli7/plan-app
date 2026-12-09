@@ -146,7 +146,10 @@ Datei `Plan/OrbitView.swift`. Gilt für iPhone, iPad und Mac. Was auf iPad und M
 - In der Mitte steht die **Sonne** (Radius 48 pt). Sie zeigt die laufende Aufgabe, sonst die erste der Bahn 0.
   - Titel bis 2 Zeilen, darunter die laufende Zeit oder die Uhrzeit.
   - Ohne Aufgabe steht dort «Frei».
-  - Weitere Einträge der Bahn 0 zeigt ein Chip «+ n» unter der Sonne. Antippen öffnet die Liste dieser Bahn.
+- **Gelber Ring um die Sonne (Bahn 0):** ein Kreis (nicht gestaucht) mit Radius 62 pt, gestrichelt (2.5/4), Sonnengelb mit Deckkraft 0.5; beim Ziehen darüber durchgezogen, 2 pt, mit Schein.
+  - Die übrigen Einträge der Bahn 0 (alle ausser dem in der Sonne) kreisen darauf als Planeten in Sonnengelb (8 pt), gleichmässig verteilt, im Uhrzeigersinn, 240 s pro Umlauf, Startwinkel 0.5 (Stefan, 9.12.2026). Auch datierte Einträge der Bahn 0 laufen auf diesem Ring (weisser Rand), nicht auf ihrem Zeit-Radius.
+  - Beschriftung, Antippen, Halten und Ziehen wie bei den anderen Planeten. Ziehen in die Sonne oder auf den gelben Ring legt die Aufgabe auf Bahn 0.
+  - Höchstens 8 auf dem Ring; der Rest erscheint als Chip «● + n» unten wie bei den anderen Bahnen. Der frühere Chip «+ n» unter der Sonne entfällt.
 - **Drei Bahnen** als Ellipsen (Radien x 96 / 140 / 184 pt bei 400 pt Breite):
   - Höhe = 0.78 × Breite, auf hohen Bildschirmen bis 0.98.
   - Gestrichelt (2.5/4), Bahnfarbe mit Deckkraft 0.68, Linie 1 pt.
@@ -156,10 +159,10 @@ Datei `Plan/OrbitView.swift`. Gilt für iPhone, iPad und Mac. Was auf iPad und M
   - Aufgaben mit Datum liegen auf ihrem Zeit-Radius, also auch zwischen den Bahnen.
 - **Beschriftung:** Titel in 11 pt, höchstens 150 pt breit, sonst mit «…» gekürzt.
   - Platzsuche: rechts/links (nach aussen zuerst), dann oben/unten. Dringendste zuerst.
-  - Keine Überlappung. Ohne freien Platz bleibt der Planet ohne Titel.
+  - Keine Überlappung, auch nicht mit der Sonne (Scheibe mit Radius 52 pt). Ohne freien Platz bleibt der Planet ohne Titel.
   - Datierte Titel tragen ein Uhr- bzw. Kalender-Symbol.
-- **Höchstens 10 / 14 / 18 Planeten** pro Bahn. Der Rest erscheint als Chip «● + n» unten. Antippen öffnet die Liste dieser Bahn als Blatt, Titel = Farbpunkt.
-- Die Planeten kreisen langsam: 360 / 540 / 720 s pro Umlauf. Benachbarte Bahnen laufen gegenläufig: Bahn 1 (Glut) und Bahn 3 (Grau-Blau) gegen den Uhrzeigersinn, Bahn 2 (Beere) im Uhrzeigersinn (`O.dir = [0, 1, -1, 1]`). Startwinkel `[0, -0.35, 0.9, 2.2]`. Bei «Bewegung reduzieren» steht alles still.
+- **Höchstens 8 / 10 / 14 / 18 Planeten** pro Bahn (Bahn 0 bis 3). Der Rest erscheint als Chip «● + n» unten. Antippen öffnet die Liste dieser Bahn als Blatt, Titel = Farbpunkt.
+- Die Planeten kreisen langsam: 240 / 360 / 540 / 720 s pro Umlauf (Bahn 0 bis 3). Benachbarte Bahnen laufen gegenläufig: Bahn 0 (Sonne) und Bahn 2 (Beere) im Uhrzeigersinn, Bahn 1 (Glut) und Bahn 3 (Grau-Blau) gegen den Uhrzeigersinn (`O.dir = [-1, 1, -1, 1]`). Startwinkel `[0.5, -0.35, 0.9, 2.2]`. Bei «Bewegung reduzieren» steht alles still.
 - Bahnen haben **keine sichtbaren Namen** (Regel 2).
 
 ### Kopf-Kapsel
