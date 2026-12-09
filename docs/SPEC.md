@@ -159,7 +159,7 @@ Datei `Plan/OrbitView.swift`. Gilt für iPhone, iPad und Mac. Was auf iPad und M
   - Keine Überlappung. Ohne freien Platz bleibt der Planet ohne Titel.
   - Datierte Titel tragen ein Uhr- bzw. Kalender-Symbol.
 - **Höchstens 10 / 14 / 18 Planeten** pro Bahn. Der Rest erscheint als Chip «● + n» unten. Antippen öffnet die Liste dieser Bahn als Blatt, Titel = Farbpunkt.
-- Die Planeten kreisen langsam: 360 / 540 / 720 s pro Umlauf. Bei «Bewegung reduzieren» steht alles still.
+- Die Planeten kreisen langsam: 360 / 540 / 720 s pro Umlauf. Benachbarte Bahnen laufen gegenläufig: Bahn 1 (Glut) und Bahn 3 (Grau-Blau) gegen den Uhrzeigersinn, Bahn 2 (Beere) im Uhrzeigersinn (`O.dir = [0, 1, -1, 1]`). Startwinkel `[0, -0.35, 0.9, 2.2]`. Bei «Bewegung reduzieren» steht alles still.
 - Bahnen haben **keine sichtbaren Namen** (Regel 2).
 
 ### Kopf-Kapsel

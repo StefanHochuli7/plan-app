@@ -25,6 +25,8 @@ private enum O {
     static let cap = [0, 10, 14, 18]                        // planets shown per orbit, the rest as "+ n"
     static let period: [Double] = [0, 360, 540, 720]        // seconds per turn
     static let base: [Double] = [0, -0.35, 0.9, 2.2]        // start angle per orbit
+    /// direction per orbit, neighbours run against each other (Stefan, 9.12.2026): 1 = counter-clockwise, -1 = clockwise
+    static let dir: [Double] = [0, 1, -1, 1]
     /// labels: 11 pt on the iPhone, 13 pt on iPad and Mac
     @MainActor static var labelFont = PFont.systemFont(ofSize: 11, weight: .medium)
     @MainActor static var labelH: CGFloat = 16
@@ -323,7 +325,7 @@ struct OrbitPane: View {
             let n = max(shown.count, 1)
             let turn = O.period[k] > 0 ? t / O.period[k] * 2 * .pi : 0
             for (i, it) in shown.enumerated() {
-                let a = O.base[k] + 2 * .pi * Double(i) / Double(n) - turn
+                let a = O.base[k] + 2 * .pi * Double(i) / Double(n) - O.dir[k] * turn
                 let r = (it.dated ? O.radius(it.rho) : O.rx[k]) * s
                 let p = CGPoint(x: c.x + r * CGFloat(cos(a)), y: c.y + r * O.squash * CGFloat(sin(a)))
                 planets.append(Planet(item: it, ring: k, p: p, d: O.dot[k] * s))
