@@ -250,13 +250,13 @@ Datei `Plan/BacklogView.swift`.
 
 ### Wischen
 
-- Von links (ganz durchziehen möglich): Erledigt bzw. Öffnen, grün.
+- Von links (ganz durchziehen möglich): «Als erledigt markieren» (`checkmark`) bzw. «Wieder öffnen» (`arrow.uturn.backward`), in der Bereichsfarbe (wie das Häkchen in «Erledigt»). Danach der Hinweis «Rückgängig».
 - Von rechts: Löschen; ausserdem «Irgendwann» bzw. «In den Kreis» in Beere. Bei wiederholten Aufgaben fehlt diese zweite Aktion.
 
 ### Halten und ziehen
 
 - Halten hebt den Eintrag an, er folgt dem Finger. Es gibt keinen Bearbeiten-Modus.
-- iPhone und iPad: In der Aufgabenliste gibt es **kein Kontextmenü**. Die Liste «Erledigt» hat es weiter, mit Erledigt, Irgendwann, Verschieben, Bereich und Löschen.
+- iPhone und iPad: In der Aufgabenliste gibt es **kein Kontextmenü**. Die Liste «Erledigt» hat es weiter, mit «Als erledigt markieren» / «Wieder öffnen», Irgendwann, Verschieben, Bereich und Löschen.
 - Mac: Ziehen mit der Maus; das Kontextmenü (Rechtsklick) bleibt.
 - **Ablageziel:** Das Band der Zeile darüber gilt. Ganz oben gilt Bahn 0.
 - **Innerhalb des Bands:** neue Reihenfolge. `order` wird für das ganze Zielband neu nummeriert (0, 1, 2 …) und gespeichert. Haptik Erfolg.
@@ -284,7 +284,10 @@ Formular mit «Fertig». Abschnitte in dieser Reihenfolge:
 2. **Bahn:** Vier Farbpunkte (`OrbitDots`, 22 pt), die aktuelle Bahn ist markiert (Ring und Glanz). Antippen legt die Aufgabe auf diese Bahn und zuoberst in ihr Band.
    - Bei Datum ausgegraut, mit Fusszeile «Mit Datum wandert die Aufgabe von selbst.».
    - In «Irgendwann» ist kein Punkt markiert; ein Punkt holt die Aufgabe in den Kreis.
-   - **Erledigt direkt darunter**, zwischen Farben und Stoppuhr (Stefan, 9.12.2026; `DoneButton`): eigener Abschnitt, Kapsel volle Breite, mindestens 56 pt hoch, in der Farbe des Bereichs (`Theme.area`, Füllung 10 %, Rand 1 pt mit 30 %). Links `checkmark.circle` (title2 halbfett) und «Erledigt», bei erledigter Aufgabe `arrow.uturn.backward.circle` und «Wieder öffnen». Antippen hakt ab bzw. öffnet wieder und schliesst die Details (wie bisher). VoiceOver: «Als erledigt markieren» / «Wieder öffnen».
+   - **Erledigt direkt darunter**, zwischen Farben und Stoppuhr (Stefan, 9.12.2026; `DoneButton`, überarbeitet nach Apple HIG, 9.12.2026: Aktion und Zustand getrennt, Knopf benennt immer die Handlung):
+     - **Offen:** Hauptknopf «Als erledigt markieren» mit Symbol `checkmark`: gefüllte Kapsel volle Breite, mindestens 50 pt hoch, in der Bereichsfarbe (`Theme.area`), Schrift body halbfett, weiss (Dark Mode: Tinte #1B1F2B, weil die Bereichsfarbe dort hell ist). Antippen: Symbol wechselt zu `checkmark.circle.fill` (`contentTransition(.symbolEffect(.replace))`), Haptik Erfolg (`sensoryFeedback(.success)`), nach 0,35 s wird abgehakt und die Details schliessen; danach erscheint der Hinweis «Rückgängig» (siehe unten). VoiceOver: «Als erledigt markieren».
+     - **Erledigt:** oben eine Statuszeile (kein Knopf) `checkmark.circle.fill` in der Bereichsfarbe und «Erledigt heute» / «Erledigt gestern» / «Erledigt am <Tag>» (aus `doneOn`); darunter der Zweitknopf «Wieder öffnen»: umrandete Kapsel (Rand 1 pt, Bereichsfarbe 50 %), Schrift in Bereichsfarbe, mindestens 44 pt hoch. Antippen öffnet die Aufgabe wieder und schliesst die Details. VoiceOver-Hinweis: «Die Aufgabe ist danach wieder offen.»
+   - **Hinweis «Rückgängig»** (`UndoDone`, `UndoDoneToast`, alle Geräte): Nach jedem Abhaken (Details-Knopf, Kästchen in der Liste, Wischen, Kontextmenü) erscheint unten eine Kapsel (`regularMaterial`, mindestens 48 pt hoch, höchstens 460 pt breit, Schatten): `checkmark.circle.fill` in Bereichsfarbe, «Erledigt: <Titel>» (einzeilig, hinten gekürzt), rechts der Knopf «Rückgängig» in Bereichsfarbe. Er bleibt 6 s und gleitet von unten ein. Abstand unten 150 pt auf dem iPhone (über Eingabefeld und Tab-Leiste), sonst 24 pt. «Rückgängig» öffnet die Aufgabe wieder (bei Wiederholungen: die neu angelegte erledigte Kopie). `Actions.toggle` gibt dazu die uid der nun erledigten Aufgabe zurück und speichert sofort (`ctx.save()`). Debug: `-undoSeconds <s>` ändert die Dauer.
    - **Stoppuhr darunter** (eigener Abschnitt, nur bei offenen Aufgaben; Stefan, 9.12.2026): nur Symbole, kein Text (`StopwatchButton`). Die Zeile ist als Stoppuhr erkennbar (Stefan, 9.12.2026): eine Kapsel in Glut (Füllung 7 %, Rand 1 pt mit 22 %; läuft: 12 % und 45 %). Links das Symbol `stopwatch` (title2 halbfett, Glut; läuft: volle Deckkraft und pulsiert mit `symbolEffect(.pulse)`, sonst 55 %), daneben die Zeit (title3 halbfett, Ziffern fester Breite), rechts die runden Knöpfe 44 pt (Symbol in Glut auf Glut 14 %). VoiceOver: Gruppe «Stoppuhr», Knöpfe «Start», «Pause», «Weiter», «Stopp».
      - Ruht: Zeit = bisher gebuchte Zeit der Aufgabe (0:00 ohne Buchung) in Tertiärgrau; rechts ▶ `play.fill` (Start).
      - Läuft: laufende Gesamtzeit der Aufgabe (wie Sonne und Sperrbildschirm) in Glut; rechts ⏹ `stop.fill` und ⏸ `pause.fill`.
@@ -300,7 +303,7 @@ Formular mit «Fertig». Abschnitte in dieser Reihenfolge:
    - «Geschätzt» (z. B. 45 oder 1:30).
    - «Gebraucht». Bei Wiederholung «Gebraucht (diese Runde)».
    - «Nachtragen am» mit Dauer und «Eintragen».
-7. **Aktionen:** (Erledigt steht oben unter den Farben, hier nicht mehr)
+7. **Aktionen:** («Als erledigt markieren» / «Wieder öffnen» steht oben unter den Farben, hier nicht mehr)
    - Nach Irgendwann / In den Kreis holen.
    - Verschieben: Morgen, Nächste Woche (Montag), Ohne Datum; bei Wiederholung zusätzlich «Diesmal auslassen».
    - Nach Arbeit/Privat.

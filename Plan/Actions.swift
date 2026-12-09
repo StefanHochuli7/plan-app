@@ -38,7 +38,10 @@ enum Actions {
 
     // MARK: done / reopen
 
-    static func toggle(_ t: PlanTask, in ctx: ModelContext) {
+    /// Returns the uid of the item that is now done (the task, or the done copy of a repeating one), else nil.
+    @discardableResult
+    static func toggle(_ t: PlanTask, in ctx: ModelContext) -> String? {
+        var doneUID: String?
         if !t.done, t.timerStart != nil { stopTimer(t, in: ctx) }
         if !t.done, let r = t.repeatRule {
             // keep a done copy for "Erledigt", move the task to its next day
@@ -57,6 +60,7 @@ enum Actions {
             copy.prevCycle = t.cycleFrom
             copy.spent = minutes(of: t.uid, from: t.cycleFrom, in: ctx)
             ctx.insert(copy)
+            doneUID = copy.uid
             t.due = Repeats.next(after: prevDue, r)
             t.cycleFrom = Day.add(Day.today(), 1)
             t.steps = t.steps.map { var s = $0; s.done = false; return s }
@@ -70,8 +74,11 @@ enum Actions {
         } else {
             t.done.toggle()
             t.doneOn = t.done ? Day.today() : nil
+            if t.done { doneUID = t.uid }
         }
         Notifications.reschedule(ctx)
+        try? ctx.save()     // at once, not only at the next autosave (an app closed right after would lose it)
+        return doneUID
     }
 
     static func delete(_ t: PlanTask, in ctx: ModelContext) {

@@ -277,13 +277,13 @@ struct TaskRow: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Button { withAnimation { Actions.toggle(task, in: ctx) } } label: {
+            Button { withAnimation { if let u = Actions.toggle(task, in: ctx) { UndoDone.shared.show(uid: u, title: task.title) } } } label: {
                 Image(systemName: task.done ? "checkmark.circle.fill" : "circle")
                     .font(.title3)
                     .foregroundStyle(band.map { AnyShapeStyle($0) } ?? AnyShapeStyle(task.done ? Theme.area(task.area) : (task.prio < 4 ? Theme.prio(task.prio) : Color.secondary)))
             }
             .buttonStyle(.borderless)
-            .accessibilityLabel(task.done ? "Wieder öffnen" : "Erledigt")
+            .accessibilityLabel(task.done ? "Wieder öffnen" : "Als erledigt markieren")
 
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
@@ -316,10 +316,10 @@ struct TaskRow: View {
         }
         .padding(.vertical, 2)
         .swipeActions(edge: .leading, allowsFullSwipe: true) {
-            Button { Actions.toggle(task, in: ctx) } label: {
-                Label(task.done ? "Öffnen" : "Erledigt", systemImage: task.done ? "arrow.uturn.backward" : "checkmark")
+            Button { if let u = Actions.toggle(task, in: ctx) { UndoDone.shared.show(uid: u, title: task.title) } } label: {
+                Label(task.done ? "Wieder öffnen" : "Als erledigt markieren", systemImage: task.done ? "arrow.uturn.backward" : "checkmark")
             }
-            .tint(.green)
+            .tint(Theme.area(task.area))   // same colour as the done tick and the details button
         }
         .swipeActions(edge: .trailing) {
             Button(role: .destructive) { Actions.delete(task, in: ctx) } label: { Label("Löschen", systemImage: "trash") }
@@ -338,7 +338,7 @@ struct TaskRow: View {
     }
 
     @ViewBuilder private var menu: some View {
-            Button(task.done ? "Wieder öffnen" : "Erledigt") { Actions.toggle(task, in: ctx) }
+            Button(task.done ? "Wieder öffnen" : "Als erledigt markieren") { if let u = Actions.toggle(task, in: ctx) { UndoDone.shared.show(uid: u, title: task.title) } }
             if !task.done && task.repeatRule == nil {
                 Button(task.inCircle ? "Nach Irgendwann" : "In den Kreis holen") { Actions.setRadar(task, !task.inCircle) }
             }

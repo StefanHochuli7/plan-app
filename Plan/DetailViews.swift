@@ -76,7 +76,13 @@ struct TaskDetailView: View {
             }
 
             // done / open again, between the colours and the stopwatch (Stefan, 9.12.2026)
-            Section { DoneButton(done: t.done, tint: Theme.area(t.area)) { Actions.toggle(t, in: ctx); close() } }
+            Section {
+                DoneButton(done: t.done, doneOn: t.doneOn, tint: Theme.area(t.area)) {
+                    let title = t.title
+                    if let u = Actions.toggle(t, in: ctx) { UndoDone.shared.show(uid: u, title: title) }
+                    close()
+                }
+            }
 
             if !t.done {   // the stopwatch right under the colours (Stefan, 9.12.2026)
                 Section { StopwatchButton(task: t, all: all) }
@@ -470,29 +476,124 @@ struct StopwatchButton: View {
     }
 }
 
-/// «Erledigt» as a calm capsule between the colours and the stopwatch (Stefan, 9.12.2026).
+/// Mark done, as an action with a verb (Stefan, 9.12.2026: «verwirrlich»). Open: a filled button
+/// «Als erledigt markieren». Done: a status line «Erledigt heute» (not a button) and a quiet
+/// «Wieder öffnen» below it.
 struct DoneButton: View {
     let done: Bool
+    let doneOn: String?
     let tint: Color
     let act: () -> Void
+    @State private var ticked = false
+
     var body: some View {
-        Button(action: act) {
+        if done { doneState } else { openState }
+    }
+
+    private var openState: some View {
+        Button {
+            guard !ticked else { return }
+            withAnimation(.snappy) { ticked = true }      // the tick fills first, then the details close
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { act() }
+        } label: {
             HStack(spacing: 10) {
-                Image(systemName: done ? "arrow.uturn.backward.circle" : "checkmark.circle")
-                    .font(.title2.weight(.semibold))
-                    .foregroundStyle(tint)
-                Text(done ? "Wieder öffnen" : "Erledigt")
+                Image(systemName: ticked ? "checkmark.circle.fill" : "checkmark")
+                    .font(.body.weight(.bold))
+                    .contentTransition(.symbolEffect(.replace))
+                Text("Als erledigt markieren")
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(.primary)
-                Spacer(minLength: 0)
             }
-            .padding(.horizontal, 14)
-            .frame(maxWidth: .infinity, minHeight: 56)
-            .background(Capsule().fill(tint.opacity(0.10)))
-            .overlay(Capsule().strokeBorder(tint.opacity(0.30), lineWidth: 1))
+            .foregroundStyle(Color(light: 0xFFFFFF, dark: 0x1B1F2B))   // white on the dark tint, ink on the light dark-mode tint (contrast ≥ 4.5:1)
+            .frame(maxWidth: .infinity, minHeight: 50)
+            .background(Capsule().fill(tint))
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(done ? "Wieder öffnen" : "Als erledigt markieren")
+        .sensoryFeedback(.success, trigger: ticked) { _, now in now }
+        .accessibilityLabel("Als erledigt markieren")
+    }
+
+    private var doneState: some View {
+        VStack(spacing: 12) {
+            HStack(spacing: 8) {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.title3)
+                    .foregroundStyle(tint)
+                Text(Self.status(doneOn))
+                    .font(.body.weight(.semibold))
+                Spacer(minLength: 0)
+            }
+            .accessibilityElement(children: .combine)
+            Button(action: act) {
+                Text("Wieder öffnen")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(tint)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .background(Capsule().strokeBorder(tint.opacity(0.5), lineWidth: 1))
+                    .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Die Aufgabe ist danach wieder offen.")
+        }
+    }
+
+    /// «Erledigt heute», «Erledigt gestern», «Erledigt am Mo 7.12.»
+    static func status(_ day: String?) -> String {
+        guard let d = day else { return "Erledigt" }
+        let t = Day.text(d)
+        return t == "Heute" || t == "Gestern" ? "Erledigt " + t.lowercased() : "Erledigt am " + t
+    }
+}
+
+/// After «Als erledigt markieren»: a short note with «Rückgängig» (6 s), on every device.
+@MainActor @Observable
+final class UndoDone {
+    static let shared = UndoDone()
+    struct Item: Equatable { let uid: String; let title: String; let id = UUID() }
+    var item: Item?
+
+    func show(uid: String, title: String) {
+        let it = Item(uid: uid, title: title)
+        withAnimation(.snappy) { item = it }
+        var secs = 6.0
+        #if DEBUG
+        if UserDefaults.standard.double(forKey: "undoSeconds") > 0 { secs = UserDefaults.standard.double(forKey: "undoSeconds") }
+        #endif
+        DispatchQueue.main.asyncAfter(deadline: .now() + secs) { [weak self] in
+            if self?.item == it { withAnimation(.snappy) { self?.item = nil } }
+        }
+    }
+
+    func undo(in ctx: ModelContext) {
+        guard let it = item else { return }
+        if let t = Actions.task(uid: it.uid, in: ctx), t.done { Actions.toggle(t, in: ctx) }
+        withAnimation(.snappy) { item = nil }
+    }
+}
+
+struct UndoDoneToast: View {
+    @Environment(\.modelContext) private var ctx
+    let tint: Color
+    var undo = UndoDone.shared
+    var body: some View {
+        if let it = undo.item {
+            HStack(spacing: 12) {
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(tint)
+                Text("Erledigt: \(it.title)").lineLimit(1).truncationMode(.tail)
+                Spacer(minLength: 4)
+                Button("Rückgängig") { undo.undo(in: ctx) }
+                    .font(.body.weight(.semibold))
+                    .buttonStyle(.plain)
+                    .foregroundStyle(tint)
+            }
+            .padding(.horizontal, 16)
+            .frame(minHeight: 48)
+            .background(.regularMaterial, in: Capsule())
+            .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
+            .frame(maxWidth: 460)
+            .padding(.horizontal, 16)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+            .accessibilityElement(children: .contain)
+        }
     }
 }

@@ -68,6 +68,8 @@ struct RootView: View {
             if compact { tabs } else { split }
         }
         .tint(Theme.area(area))
+        // «… erledigt · Rückgängig» after marking done (above the tab bar and the orbit's input field)
+        .overlay(alignment: .bottom) { UndoDoneToast(tint: Theme.area(area)).padding(.bottom, compact ? 150 : 24) }
         .sheet(isPresented: $adding) { NewEntrySheet(area: area) }
         .modifier(ImportSheet(isPresented: $importing))
         .onChange(of: phase) { _, p in
