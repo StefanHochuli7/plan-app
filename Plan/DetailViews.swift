@@ -59,7 +59,7 @@ struct TaskDetailView: View {
         Form {
             Section {
                 TitleField(text: $t.title)
-                NotesEditor(text: $t.body)
+                NotesEditor(text: $t.body).id(t.uid)    // closed again for every task
             }
 
             Section {
@@ -74,6 +74,9 @@ struct TaskDetailView: View {
             } footer: {
                 if t.due != nil { Text("Mit Datum wandert die Aufgabe von selbst.") }
             }
+
+            // done / open again, between the colours and the stopwatch (Stefan, 9.12.2026)
+            Section { DoneButton(done: t.done, tint: Theme.area(t.area)) { Actions.toggle(t, in: ctx); close() } }
 
             if !t.done {   // the stopwatch right under the colours (Stefan, 9.12.2026)
                 Section { StopwatchButton(task: t, all: all) }
@@ -190,9 +193,6 @@ struct TaskDetailView: View {
             }
 
             Section {
-                Button { Actions.toggle(t, in: ctx); close() } label: {
-                    Label(t.done ? "Wieder öffnen" : "Als erledigt markieren", systemImage: t.done ? "arrow.uturn.backward.circle" : "checkmark.circle")
-                }
                 if !t.done && t.repeatRule == nil {
                     Button { Actions.setRadar(t, !t.inCircle) } label: {
                         Label(t.inCircle ? "Nach Irgendwann" : "In den Kreis holen", systemImage: t.inCircle ? "tray" : "circle.circle")
@@ -249,7 +249,7 @@ struct AppointmentDetailView: View {
         Form {
             Section {
                 TitleField(text: $a.title)
-                NotesEditor(text: $a.body)
+                NotesEditor(text: $a.body).id(a.uid)
             }
             Section {
                 DatePicker("Tag", selection: Binding<Date>(get: { Day.date(a.day) }, set: { a.day = Day.key($0) }), displayedComponents: .date)
@@ -306,7 +306,54 @@ struct TitleField: View {
 /// Return makes a new line.
 struct NotesEditor: View {
     @Binding var text: String
+    /// closed when the details open (Stefan, 9.12.2026); the caller resets it per task with .id
+    @State private var open = false
+    @FocusState private var writing: Bool
+
     var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button {
+                withAnimation(.snappy) { open.toggle() }
+                if open { DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { writing = true } }
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "note.text")
+                        .foregroundStyle(.secondary)
+                    if open {
+                        Text("Notizen").foregroundStyle(.secondary)
+                    } else {
+                        Text(preview ?? "Notizen")
+                            .foregroundStyle(preview == nil ? .tertiary : .secondary)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    }
+                    Spacer(minLength: 4)
+                    Image(systemName: "chevron.right")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                        .rotationEffect(.degrees(open ? 90 : 0))
+                }
+                .font(.body)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Notizen")
+            .accessibilityValue(open ? "aufgeklappt" : (preview ?? "leer"))
+            .accessibilityHint(open ? "Zuklappen" : "Aufklappen")
+            if open { editor.transition(.opacity) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// first non-empty line of the notes
+    private var preview: String? {
+        // without a leading list mark ("- ", "• ", "* ")
+        text.split(whereSeparator: \.isNewline)
+            .map { $0.trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "-•* ")) }
+            .first { !$0.isEmpty }
+    }
+
+    private var editor: some View {
         ZStack(alignment: .topLeading) {
             TextEditor(text: $text)
                 .font(.body)
@@ -314,6 +361,7 @@ struct NotesEditor: View {
                 .scrollDisabled(true)                    // grows with the text instead of scrolling inside
                 .frame(minHeight: 132, alignment: .topLeading)
                 .padding(.horizontal, editorInset)
+                .focused($writing)
             if text.isEmpty {
                 Text("Notizen")
                     .font(.body)
@@ -419,5 +467,32 @@ struct StopwatchButton: View {
     static func clock(_ sec: Double) -> String {
         let s = Int(sec)
         return s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) : String(format: "%d:%02d", s / 60, s % 60)
+    }
+}
+
+/// «Erledigt» as a calm capsule between the colours and the stopwatch (Stefan, 9.12.2026).
+struct DoneButton: View {
+    let done: Bool
+    let tint: Color
+    let act: () -> Void
+    var body: some View {
+        Button(action: act) {
+            HStack(spacing: 10) {
+                Image(systemName: done ? "arrow.uturn.backward.circle" : "checkmark.circle")
+                    .font(.title2.weight(.semibold))
+                    .foregroundStyle(tint)
+                Text(done ? "Wieder öffnen" : "Erledigt")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(.primary)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 14)
+            .frame(maxWidth: .infinity, minHeight: 56)
+            .background(Capsule().fill(tint.opacity(0.10)))
+            .overlay(Capsule().strokeBorder(tint.opacity(0.30), lineWidth: 1))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(done ? "Wieder öffnen" : "Als erledigt markieren")
     }
 }

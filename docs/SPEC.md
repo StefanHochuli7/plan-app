@@ -279,11 +279,13 @@ Formular mit «Fertig». Abschnitte in dieser Reihenfolge:
 
 1. **Titel** und **Notizen** (gleich beim Termin, iPhone, iPad und Mac):
    - Titel: linksbündig, volle Breite, ohne Zeilenbeschriftung, Platzhalter «Titel», title3 halbfett, mehrzeilig (`TitleField`).
-   - Notizen: echtes Schreibfeld (`NotesEditor`, TextEditor), linksbündig, volle Breite, Platzhalter «Notizen», mindestens 132 pt hoch (etwa 6 Zeilen), wächst mit dem Text, Return macht eine neue Zeile. Auf dem Mac mit dezentem Hintergrund (4 % Primärfarbe) und feinem Rand (Radius 8).
+   - Notizen **auf- und zuklappbar, beim Öffnen der Details immer zugeklappt** (Stefan, 9.12.2026; pro Aufgabe neu, `.id(uid)`). Kopfzeile: Symbol `note.text`, zugeklappt die erste Notizzeile als einzeilige graue Vorschau (ohne Listenzeichen «- », «• », «* »; leer: «Notizen» in Tertiärgrau), rechts ein Chevron (zu ›, auf ⌄). Antippen der Kopfzeile klappt auf und setzt den Cursor ins Schreibfeld; erneutes Antippen klappt zu. VoiceOver: «Notizen», Wert «aufgeklappt» bzw. die Vorschau.
+   - Aufgeklappt: echtes Schreibfeld (`NotesEditor`, TextEditor), linksbündig, volle Breite, Platzhalter «Notizen», mindestens 132 pt hoch (etwa 6 Zeilen), wächst mit dem Text, Return macht eine neue Zeile. Auf dem Mac mit dezentem Hintergrund (4 % Primärfarbe) und feinem Rand (Radius 8).
 2. **Bahn:** Vier Farbpunkte (`OrbitDots`, 22 pt), die aktuelle Bahn ist markiert (Ring und Glanz). Antippen legt die Aufgabe auf diese Bahn und zuoberst in ihr Band.
    - Bei Datum ausgegraut, mit Fusszeile «Mit Datum wandert die Aufgabe von selbst.».
    - In «Irgendwann» ist kein Punkt markiert; ein Punkt holt die Aufgabe in den Kreis.
-   - **Stoppuhr direkt darunter** (eigener Abschnitt, nur bei offenen Aufgaben; Stefan, 9.12.2026): nur Symbole, kein Text (`StopwatchButton`). Die Zeile ist als Stoppuhr erkennbar (Stefan, 9.12.2026): eine Kapsel in Glut (Füllung 7 %, Rand 1 pt mit 22 %; läuft: 12 % und 45 %). Links das Symbol `stopwatch` (title2 halbfett, Glut; läuft: volle Deckkraft und pulsiert mit `symbolEffect(.pulse)`, sonst 55 %), daneben die Zeit (title3 halbfett, Ziffern fester Breite), rechts die runden Knöpfe 44 pt (Symbol in Glut auf Glut 14 %). VoiceOver: Gruppe «Stoppuhr», Knöpfe «Start», «Pause», «Weiter», «Stopp».
+   - **Erledigt direkt darunter**, zwischen Farben und Stoppuhr (Stefan, 9.12.2026; `DoneButton`): eigener Abschnitt, Kapsel volle Breite, mindestens 56 pt hoch, in der Farbe des Bereichs (`Theme.area`, Füllung 10 %, Rand 1 pt mit 30 %). Links `checkmark.circle` (title2 halbfett) und «Erledigt», bei erledigter Aufgabe `arrow.uturn.backward.circle` und «Wieder öffnen». Antippen hakt ab bzw. öffnet wieder und schliesst die Details (wie bisher). VoiceOver: «Als erledigt markieren» / «Wieder öffnen».
+   - **Stoppuhr darunter** (eigener Abschnitt, nur bei offenen Aufgaben; Stefan, 9.12.2026): nur Symbole, kein Text (`StopwatchButton`). Die Zeile ist als Stoppuhr erkennbar (Stefan, 9.12.2026): eine Kapsel in Glut (Füllung 7 %, Rand 1 pt mit 22 %; läuft: 12 % und 45 %). Links das Symbol `stopwatch` (title2 halbfett, Glut; läuft: volle Deckkraft und pulsiert mit `symbolEffect(.pulse)`, sonst 55 %), daneben die Zeit (title3 halbfett, Ziffern fester Breite), rechts die runden Knöpfe 44 pt (Symbol in Glut auf Glut 14 %). VoiceOver: Gruppe «Stoppuhr», Knöpfe «Start», «Pause», «Weiter», «Stopp».
      - Ruht: Zeit = bisher gebuchte Zeit der Aufgabe (0:00 ohne Buchung) in Tertiärgrau; rechts ▶ `play.fill` (Start).
      - Läuft: laufende Gesamtzeit der Aufgabe (wie Sonne und Sperrbildschirm) in Glut; rechts ⏹ `stop.fill` und ⏸ `pause.fill`.
      - Pausiert: eingefrorene Zeit in Grau; rechts ⏹ und ▶ (Weiter).
@@ -298,8 +300,7 @@ Formular mit «Fertig». Abschnitte in dieser Reihenfolge:
    - «Geschätzt» (z. B. 45 oder 1:30).
    - «Gebraucht». Bei Wiederholung «Gebraucht (diese Runde)».
    - «Nachtragen am» mit Dauer und «Eintragen».
-7. **Aktionen:**
-   - Als erledigt markieren / Wieder öffnen.
+7. **Aktionen:** (Erledigt steht oben unter den Farben, hier nicht mehr)
    - Nach Irgendwann / In den Kreis holen.
    - Verschieben: Morgen, Nächste Woche (Montag), Ohne Datum; bei Wiederholung zusätzlich «Diesmal auslassen».
    - Nach Arbeit/Privat.
