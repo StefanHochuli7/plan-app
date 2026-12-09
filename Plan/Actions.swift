@@ -114,9 +114,22 @@ enum Actions {
 
     static func startTimer(_ t: PlanTask, all: [PlanTask], in ctx: ModelContext) {
         for o in all where o.timerStart != nil && o.uid != t.uid { stopTimer(o, in: ctx) }
-        if t.timerStart == nil { t.timerStart = Date() }
+        if t.timerStart == nil {
+            // going on after a pause: the seconds not yet booked (under a minute, rounding) run on,
+            // so the time goes on from where it stood instead of jumping back
+            var carry = 0.0
+            if FocusActivity.pausedUID == t.uid { carry = max(0, FocusActivity.pausedSeconds - Double(spent(t, in: ctx) * 60)) }
+            t.timerStart = Date().addingTimeInterval(-min(carry, 59))
+        }
         FocusActivity.pausedUID = nil
         FocusActivity.refresh(ctx)
+    }
+
+    /// The one start point for every running-time display (sun, details, Live Activity):
+    /// the task's whole time = booked minutes + this run (Stefan, 9.12.2026: sun and details showed different times).
+    static func focusSince(_ t: PlanTask, in ctx: ModelContext) -> Date? {
+        guard let start = t.timerStart else { return nil }
+        return start.addingTimeInterval(-Double(spent(t, in: ctx) * 60))
     }
 
     /// Pause: the time so far is booked like a stop, the task stays the focus with its time frozen.

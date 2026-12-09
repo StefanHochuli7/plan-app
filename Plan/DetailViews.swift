@@ -367,9 +367,8 @@ struct StopwatchButton: View {
                 symbol("Stopp", "stop.fill") { Actions.endTimer(task, in: ctx) }
             }
             Spacer(minLength: 8)
-            if let start {
-                let before = Double(Actions.spent(task, in: ctx) * 60)
-                Text(timerInterval: start.addingTimeInterval(-before)...Date.distantFuture, countsDown: false)
+            if start != nil, let since = Actions.focusSince(task, in: ctx) {
+                Text(timerInterval: since...Date.distantFuture, countsDown: false)
                     .font(.title3.weight(.semibold).monospacedDigit())
                     .foregroundStyle(Theme.ember)
                     .frame(minWidth: 80, alignment: .trailing)

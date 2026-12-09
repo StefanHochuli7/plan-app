@@ -88,8 +88,7 @@ enum FocusActivity {
 
     #if os(iOS)
     private static func content(_ t: PlanTask, paused: Double?, ctx: ModelContext) -> PlanActivityAttributes.ContentState {
-        let before = Double(Actions.spent(t, in: ctx) * 60)
-        let since = (t.timerStart ?? Date()).addingTimeInterval(-before)
+        let since = Actions.focusSince(t, in: ctx) ?? Date()
         let all = (try? ctx.fetch(FetchDescriptor<PlanTask>(predicate: #Predicate { !$0.done }))) ?? []
         let items = radarItems(tasks: all, appts: [], area: t.area, now: Date())
         let next = items.first { $0.id != t.uid }?.title

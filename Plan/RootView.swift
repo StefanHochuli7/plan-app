@@ -258,7 +258,7 @@ struct RunningTimer: View {
     let select: (Selection) -> Void
 
     var body: some View {
-        if let t = running.first, let start = t.timerStart {
+        if let t = running.first, let start = Actions.focusSince(t, in: ctx) {
             TimelineView(.periodic(from: .now, by: 30)) { tl in
                 HStack(spacing: 12) {
                     Image(systemName: "stopwatch").foregroundStyle(Theme.ember)

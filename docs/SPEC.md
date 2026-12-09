@@ -143,7 +143,7 @@ Datei `Plan/OrbitView.swift`. Gilt für iPhone, iPad und Mac. Was auf iPad und M
 ### Bild
 
 - Nachthimmel: radialer Verlauf in Tinte mit 70 festen Sternen (Seed 7, flackern nicht). Die Ansicht ist immer dunkel.
-- In der Mitte steht die **Sonne** (Radius 48 pt). Sie zeigt die laufende Aufgabe, sonst die pausierte (mit ⏸ und eingefrorener Zeit, gedämpft), sonst die erste der Bahn 0.
+- In der Mitte steht die **Sonne** (Radius 48 pt). Sie zeigt die laufende Aufgabe, sonst die pausierte (mit ⏸ und eingefrorener Zeit, gedämpft), sonst die erste der Bahn 0. Die Zeit in der Sonne ist die **Gesamtzeit der Aufgabe** (gebuchte Minuten plus laufende Runde), dieselbe Zahl wie in den Details und auf dem Sperrbildschirm.
   - Titel bis 2 Zeilen, darunter die laufende Zeit oder die Uhrzeit.
   - Ohne Aufgabe steht dort «Frei».
 - **Gelber Ring um die Sonne (Bahn 0):** ein Kreis (nicht gestaucht) mit Radius 62 pt, gestrichelt (2.5/4), Sonnengelb mit Deckkraft 0.5; beim Ziehen darüber durchgezogen, 2 pt, mit Schein.
@@ -336,6 +336,8 @@ Formular mit «Fertig». Abschnitte in dieser Reihenfolge:
 - Beim Anhalten entsteht ein Zeiteintrag (gerundete Minuten, erst ab 1 Minute).
 - Erledigen hält die Uhr an.
 - **Pause** (Details oder Sperrbildschirm, `Actions.pauseTimer`): bucht die Zeit bis jetzt wie Anhalten; die Aufgabe bleibt Fokus (Sonne, Live Activity) mit eingefrorener Zeit. **Weiter** startet die Uhr neu, **Stopp** beendet die Pause (`Actions.endTimer`).
+- **Ein Startpunkt für alle Anzeigen** (`Actions.focusSince`): `timerStart − gebuchte Minuten × 60`. Sonne, Details (`StopwatchButton`) und Live Activity zählen von diesem Zeitpunkt mit `Text(timerInterval:)` hoch und zeigen darum dieselbe Gesamtzeit im selben Format (m:ss, ab 1 Stunde h:mm:ss). Pausiert zeigen alle drei `pausedSeconds` im selben Format. (Vorher zählte die Sonne nur die laufende Runde ab `timerStart`; Stefan, 9.12.2026.)
+- **Weiter nach Pause:** Die Sekunden, die beim Buchen in ganzen Minuten liegen blieben (unter 1 Minute), laufen weiter: `timerStart = jetzt − (pausedSeconds − gebucht × 60)`, höchstens 59 s. So geht die Zeit dort weiter, wo sie stand, statt zurückzuspringen.
 - Der Pausezustand liegt in UserDefaults (`pausedUID`, `pausedSeconds`) und überlebt einen Neustart der App. Er wird nicht über iCloud abgeglichen.
 
 ### Zeit

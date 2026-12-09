@@ -404,7 +404,7 @@ struct OrbitPane: View {
                         .multilineTextAlignment(.center)
                         .lineLimit(2)
                         .minimumScaleFactor(0.85)
-                    if it.running, let start = runningStart(it.id) {
+                    if it.running, let start = focusSince(it.id) {
                         Text(timerInterval: start...Date.distantFuture, countsDown: false)
                             .font(.system(size: 10 * min(s, 1.2), weight: .semibold).monospacedDigit())
                             .foregroundStyle(Theme.ink.opacity(0.7))
@@ -431,7 +431,8 @@ struct OrbitPane: View {
         .accessibilityAction { if let it { select(it.sel) } }
     }
 
-    private func runningStart(_ uid: String) -> Date? { tasks.first { $0.uid == uid }?.timerStart }
+    /// same start as the details and the Live Activity: the task's whole time
+    private func focusSince(_ uid: String) -> Date? { tasks.first { $0.uid == uid }.flatMap { Actions.focusSince($0, in: ctx) } }
 
     private func planetView(_ p: Planet, dim: Bool) -> some View {
         Circle()
