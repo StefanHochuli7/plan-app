@@ -281,10 +281,10 @@ Formular mit «Fertig». Abschnitte in dieser Reihenfolge:
 2. **Bahn:** Vier Farbpunkte (`OrbitDots`, 22 pt), die aktuelle Bahn ist markiert (Ring und Glanz). Antippen legt die Aufgabe auf diese Bahn und zuoberst in ihr Band.
    - Bei Datum ausgegraut, mit Fusszeile «Mit Datum wandert die Aufgabe von selbst.».
    - In «Irgendwann» ist kein Punkt markiert; ein Punkt holt die Aufgabe in den Kreis.
-   - **Stoppuhr direkt darunter** (eigener Abschnitt, nur bei offenen Aufgaben; Stefan, 9.12.2026): nur Symbole, kein Text (`StopwatchButton`). Runde Knöpfe 44 pt, Symbol in Glut auf Glut 14 %. VoiceOver: «Start», «Pause», «Weiter», «Stopp».
-     - Ruht: ▶ `play.fill` (Start).
-     - Läuft: ⏸ `pause.fill` und ⏹ `stop.fill`, rechts die laufende Gesamtzeit der Aufgabe (wie auf dem Sperrbildschirm), Glut, title3 halbfett.
-     - Pausiert: ▶ (Weiter) und ⏹, rechts die eingefrorene Zeit in Grau.
+   - **Stoppuhr direkt darunter** (eigener Abschnitt, nur bei offenen Aufgaben; Stefan, 9.12.2026): nur Symbole, kein Text (`StopwatchButton`). Die Zeile ist als Stoppuhr erkennbar (Stefan, 9.12.2026): eine Kapsel in Glut (Füllung 7 %, Rand 1 pt mit 22 %; läuft: 12 % und 45 %). Links das Symbol `stopwatch` (title2 halbfett, Glut; läuft: volle Deckkraft und pulsiert mit `symbolEffect(.pulse)`, sonst 55 %), daneben die Zeit (title3 halbfett, Ziffern fester Breite), rechts die runden Knöpfe 44 pt (Symbol in Glut auf Glut 14 %). VoiceOver: Gruppe «Stoppuhr», Knöpfe «Start», «Pause», «Weiter», «Stopp».
+     - Ruht: Zeit = bisher gebuchte Zeit der Aufgabe (0:00 ohne Buchung) in Tertiärgrau; rechts ▶ `play.fill` (Start).
+     - Läuft: laufende Gesamtzeit der Aufgabe (wie Sonne und Sperrbildschirm) in Glut; rechts ⏹ `stop.fill` und ⏸ `pause.fill`.
+     - Pausiert: eingefrorene Zeit in Grau; rechts ⏹ und ▶ (Weiter).
 3. **Planen:**
    - Priorität (Keine/Niedrig/Mittel/Hoch).
    - Datum (Tag, Uhrzeit, Erinnern).

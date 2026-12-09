@@ -357,29 +357,48 @@ struct StopwatchButton: View {
     var body: some View {
         let start = task.timerStart
         let paused = start == nil && pausedUID == task.uid
-        HStack(spacing: 14) {
-            if start == nil {
-                symbol(paused ? "Weiter" : "Start", "play.fill") { Actions.startTimer(task, all: all, in: ctx) }
-            } else {
-                symbol("Pause", "pause.fill") { Actions.pauseTimer(task, in: ctx) }
+        let running = start != nil
+        HStack(spacing: 12) {
+            // the stopwatch symbol says what this row is, without words
+            Image(systemName: "stopwatch")
+                .font(.title2.weight(.semibold))
+                .foregroundStyle(Theme.ember.opacity(running ? 1 : 0.55))
+                .symbolEffect(.pulse, options: .repeating, isActive: running)
+                .frame(width: 30)
+                .accessibilityHidden(true)
+            Group {
+                if running, let since = Actions.focusSince(task, in: ctx) {
+                    Text(timerInterval: since...Date.distantFuture, countsDown: false)
+                        .foregroundStyle(Theme.ember)
+                } else if paused {
+                    Text(Self.clock(pausedSeconds))
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel("pausiert, \(Self.clock(pausedSeconds))")
+                } else {
+                    // at rest: the time booked so far, dimmed (0:00 when none)
+                    Text(Self.clock(Double(Actions.spent(task, in: ctx) * 60)))
+                        .foregroundStyle(.tertiary)
+                }
             }
-            if start != nil || paused {
+            .font(.title3.weight(.semibold).monospacedDigit())
+            Spacer(minLength: 8)
+            if running || paused {
                 symbol("Stopp", "stop.fill") { Actions.endTimer(task, in: ctx) }
             }
-            Spacer(minLength: 8)
-            if start != nil, let since = Actions.focusSince(task, in: ctx) {
-                Text(timerInterval: since...Date.distantFuture, countsDown: false)
-                    .font(.title3.weight(.semibold).monospacedDigit())
-                    .foregroundStyle(Theme.ember)
-                    .frame(minWidth: 80, alignment: .trailing)
-            } else if paused {
-                Text(Self.clock(pausedSeconds))
-                    .font(.title3.weight(.semibold).monospacedDigit())
-                    .foregroundStyle(.secondary)
-                    .accessibilityLabel("pausiert, \(Self.clock(pausedSeconds))")
+            if running {
+                symbol("Pause", "pause.fill") { Actions.pauseTimer(task, in: ctx) }
+            } else {
+                symbol(paused ? "Weiter" : "Start", "play.fill") { Actions.startTimer(task, all: all, in: ctx) }
             }
         }
+        .padding(.leading, 14)
+        .padding(.trailing, 6)
+        .padding(.vertical, 6)
+        .background(Capsule().fill(Theme.ember.opacity(running ? 0.12 : 0.07)))
+        .overlay(Capsule().strokeBorder(Theme.ember.opacity(running ? 0.45 : 0.22), lineWidth: 1))
         .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Stoppuhr")
         .animation(.snappy, value: start)
         .animation(.snappy, value: paused)
     }
