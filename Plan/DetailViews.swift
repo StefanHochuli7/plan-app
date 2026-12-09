@@ -75,6 +75,10 @@ struct TaskDetailView: View {
                 if t.due != nil { Text("Mit Datum wandert die Aufgabe von selbst.") }
             }
 
+            if !t.done {   // the stopwatch right under the colours (Stefan, 9.12.2026)
+                Section { StopwatchButton(task: t, all: all) }
+            }
+
             Section("Planen") {
                 Picker("Priorität", selection: $t.prio) {
                     Text("Keine").tag(4)
@@ -173,14 +177,6 @@ struct TaskDetailView: View {
                 }
                 LabeledContent(t.repeatRule != nil ? "Gebraucht (diese Runde)" : "Gebraucht") {
                     Text(Dur.text(Actions.spent(t, in: ctx))).monospacedDigit()
-                }
-                if !t.done {
-                    if t.timerStart != nil {
-                        Button { Actions.stopTimer(t, in: ctx) } label: { Label("Stoppuhr anhalten", systemImage: "stop.circle") }
-                            .foregroundStyle(Theme.ember)
-                    } else {
-                        Button { Actions.startTimer(t, all: all, in: ctx) } label: { Label("Stoppuhr starten", systemImage: "stopwatch") }
-                    }
                 }
                 DatePicker("Nachtragen am", selection: $manualDay, displayedComponents: .date)
                 HStack {
@@ -347,4 +343,39 @@ struct NotesEditor: View {
     private let placeholderTop: CGFloat = 8
     private let placeholderLeading: CGFloat = 0
     #endif
+}
+
+/// Details: start or stop the stopwatch, full width; while it runs it shows the time.
+struct StopwatchButton: View {
+    @Environment(\.modelContext) private var ctx
+    @Bindable var task: PlanTask
+    let all: [PlanTask]
+    var body: some View {
+        let start = task.timerStart
+        Button {
+            withAnimation(.snappy) {
+                if start != nil { Actions.stopTimer(task, in: ctx) } else { Actions.startTimer(task, all: all, in: ctx) }
+            }
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: start != nil ? "stop.circle.fill" : "stopwatch")
+                    .font(.title3)
+                    .foregroundStyle(Theme.ember)
+                Text(start != nil ? "Stoppuhr anhalten" : "Stoppuhr starten")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(start != nil ? Theme.ember : Color.primary)
+                Spacer(minLength: 8)
+                if let start {
+                    Text(timerInterval: start...Date.distantFuture, countsDown: false)
+                        .font(.body.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(Theme.ember)
+                        .frame(minWidth: 70, alignment: .trailing)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(start != nil ? "Stoppuhr anhalten" : "Stoppuhr starten")
+    }
 }

@@ -281,6 +281,7 @@ Formular mit «Fertig». Abschnitte in dieser Reihenfolge:
 2. **Bahn:** Vier Farbpunkte (`OrbitDots`, 22 pt), die aktuelle Bahn ist markiert (Ring und Glanz). Antippen legt die Aufgabe auf diese Bahn und zuoberst in ihr Band.
    - Bei Datum ausgegraut, mit Fusszeile «Mit Datum wandert die Aufgabe von selbst.».
    - In «Irgendwann» ist kein Punkt markiert; ein Punkt holt die Aufgabe in den Kreis.
+   - **Stoppuhr direkt darunter** (eigener Abschnitt, nur bei offenen Aufgaben; Stefan, 9.12.2026): Knopf über die volle Breite (`StopwatchButton`). Aus: Symbol `stopwatch` in Glut, «Stoppuhr starten» halbfett. Läuft: Symbol `stop.circle.fill`, «Stoppuhr anhalten» und rechts die laufende Zeit, alles in Glut.
 3. **Planen:**
    - Priorität (Keine/Niedrig/Mittel/Hoch).
    - Datum (Tag, Uhrzeit, Erinnern).
@@ -291,7 +292,6 @@ Formular mit «Fertig». Abschnitte in dieser Reihenfolge:
 6. **Zeit:**
    - «Geschätzt» (z. B. 45 oder 1:30).
    - «Gebraucht». Bei Wiederholung «Gebraucht (diese Runde)».
-   - Stoppuhr starten/anhalten.
    - «Nachtragen am» mit Dauer und «Eintragen».
 7. **Aktionen:**
    - Als erledigt markieren / Wieder öffnen.

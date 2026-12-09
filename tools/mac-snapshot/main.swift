@@ -39,6 +39,9 @@ import SwiftData
         try! rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: name))
     }
     shot(TaskDetailView(uid: t.uid, close: {}), "mac-details.png", NSSize(width: 400, height: 640))
+    t.timerStart = Date().addingTimeInterval(-754); try? c.mainContext.save()
+    shot(TaskDetailView(uid: t.uid, close: {}), "mac-details-stoppuhr.png", NSSize(width: 400, height: 640))
+    t.timerStart = nil; try? c.mainContext.save()
     shot(NewEntrySheet(area: .privat), "mac-neu.png", NSSize(width: 440, height: 320))
     UserDefaults.standard.set(1, forKey: "timeRange")
     shot(NavigationStack { TimeView(area: .privat) }, "mac-zeit-woche.png", NSSize(width: 560, height: 1000))
