@@ -89,14 +89,12 @@ struct OrbitPane: View {
                     sky(items: items, widths: widths, size: geo.size, t: t)
                 }
             }
-            .background(SkyBackground())
             .overlay(alignment: .top) { previewChip }
         }
+        .safeAreaInset(edge: .top, spacing: 0) { header }
         .safeAreaInset(edge: .bottom) { bottomBar }
-        .toolbar { ToolbarItem(placement: .principal) { eyebrows } }
-        .toolbarBackground(Theme.ink, for: .navigationBar)
-        .toolbarBackground(.visible, for: .navigationBar)
-        .toolbarColorScheme(.dark, for: .navigationBar)
+        .background(SkyBackground().ignoresSafeArea())
+        .toolbar(.hidden, for: .navigationBar)
         .navigationTitle("Kreis")
         .navigationBarTitleDisplayMode(.inline)
         .environment(\.colorScheme, .dark)
@@ -109,25 +107,36 @@ struct OrbitPane: View {
 
     // MARK: header and footer
 
-    private var eyebrows: some View {
-        VStack(spacing: 1) {
-            Menu {
-                Picker("Bereich", selection: $areaRaw) {
-                    ForEach(Area.allCases) { a in Text(a.title).tag(a.rawValue) }
-                }
-            } label: {
-                HStack(spacing: 3) {
-                    Text(area.title.uppercased())
-                    Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold))
-                }
-                .font(.caption2.weight(.bold)).tracking(1.4)
-                .foregroundStyle(Theme.sun)
+    /// One centred glass capsule under the Dynamic Island: area (menu) over the date.
+    private var header: some View {
+        Menu {
+            Picker("Bereich", selection: $areaRaw) {
+                ForEach(Area.allCases) { a in Text(a.title).tag(a.rawValue) }
             }
-            .accessibilityLabel("Bereich: \(area.title)")
-            Text(Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide)).uppercased())
-                .font(.caption2.weight(.medium)).tracking(1.2)
-                .foregroundStyle(.white.opacity(0.55))
+        } label: {
+            VStack(spacing: 1) {
+                HStack(spacing: 4) {
+                    Text(area.title).font(.subheadline.weight(.semibold))
+                    Image(systemName: "chevron.down")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(Theme.paper.opacity(0.6))
+                }
+                .foregroundStyle(Theme.paper)
+                Text(Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide)))
+                    .font(.caption)
+                    .foregroundStyle(Theme.paper.opacity(0.6))
+            }
+            .lineLimit(1)
+            .padding(.horizontal, 22).padding(.vertical, 7)
+            .contentShape(Capsule())
+            .timerBackground()
         }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Bereich: \(area.title), \(Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide)))")
+        .accessibilityHint("Antippen, um den Bereich zu wechseln")
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)   // grows with the text size, but stays a capsule
+        .frame(maxWidth: .infinity)
+        .padding(.top, 4).padding(.bottom, 6)
     }
 
     @ViewBuilder private var previewChip: some View {
@@ -294,8 +303,8 @@ struct OrbitPane: View {
     private func orbit(_ k: Int, c: CGPoint, s: CGFloat, lit: Bool) -> some View {
         let w = O.rx[k] * 2 * s
         return Ellipse()
-            .stroke(O.color[k].opacity(lit ? 1 : 0.5),
-                    style: StrokeStyle(lineWidth: lit ? 2 : 0.8, dash: lit ? [] : [2, 4]))
+            .stroke(O.color[k].opacity(lit ? 1 : 0.68),
+                    style: StrokeStyle(lineWidth: lit ? 2 : 1.0, dash: lit ? [] : [2.5, 4]))
             .shadow(color: lit ? O.color[k] : .clear, radius: 6)
             .frame(width: w, height: w * O.squash)
             .position(c)
@@ -339,7 +348,7 @@ struct OrbitPane: View {
             if extra > 0 {
                 Button { listRing = RingSheet(ring: 0) } label: {
                     Text("+ \(extra) im Jetzt")
-                        .font(.caption2.weight(.semibold))
+                        .font(.system(size: 11, weight: .semibold))   // fixed like the planet labels; its space is reserved
                         .foregroundStyle(Theme.sun)
                         .padding(.horizontal, 8).padding(.vertical, 3)
                         .background(Capsule().fill(Theme.ink.opacity(0.7)))

@@ -2,7 +2,7 @@ import SwiftUI
 import SwiftData
 
 /// The task list that replaces Todoist: a native list with search, filter menu,
-/// swipe actions and the two sections "Auf dem Radar" and "Irgendwann".
+/// swipe actions, one section per orbit (Jetzt, Heute, Woche, Später, in the orbit colours) and "Irgendwann".
 struct TaskListView: View {
     @Environment(\.modelContext) private var ctx
     @Query private var tasks: [PlanTask]
@@ -63,10 +63,20 @@ struct TaskListView: View {
                     .font(.subheadline)
                 }
             }
-            Section {
-                ForEach(radar) { TaskRow(task: $0, select: select) }
-            } header: {
-                Label("Auf dem Radar", systemImage: "circle.circle")
+            let rings = Dictionary(radarItems(tasks: radar, appts: [], area: area, now: .now).map { ($0.id, $0.ring) },
+                                   uniquingKeysWith: { a, _ in a })
+            ForEach(0..<4, id: \.self) { r in
+                let part = radar.filter { (rings[$0.uid] ?? 3) == r }
+                if !part.isEmpty {
+                    Section {
+                        ForEach(part) {
+                            TaskRow(task: $0, select: select)
+                                .listRowBackground(OrbitTint.row(r))
+                        }
+                    } header: {
+                        OrbitTint.header(r, count: part.count)
+                    }
+                }
             }
             Section {
                 ForEach(later) { TaskRow(task: $0, select: select) }
@@ -299,5 +309,42 @@ struct TimeView: View {
             }
         }
         .navigationTitle("Zeit")
+    }
+}
+
+/// The colours of the orbits (OrbitView) for the task list: a planet dot and title per section,
+/// a faint veil of the orbit colour behind its rows. Text colours are darkened in light mode,
+/// so sun yellow is never text on a light ground.
+enum OrbitTint {
+    static let names = ["Jetzt", "Heute", "Diese Woche", "Später"]
+    /// the pure orbit colours, as in the orbit view
+    static let pure: [Color] = [Theme.sun, Theme.ember, Theme.berry, Color(hex: 0x9AA3BD)]
+    /// readable as text: light mode / dark mode
+    static let text: [Color] = [Color(light: 0x8A6400, dark: 0xFFC93C), Color(light: 0xB8521F, dark: 0xF0915E),
+                                Color(light: 0x8E3B66, dark: 0xDE9DBE), Color(light: 0x56607E, dark: 0xB4BCD3)]
+
+    static func header(_ r: Int, count: Int) -> some View {
+        HStack(spacing: 7) {
+            Circle().fill(pure[r])
+                .frame(width: 9, height: 9)
+                .shadow(color: pure[r].opacity(0.6), radius: r == 0 ? 3 : 0)
+            Text(names[r]).foregroundStyle(text[r])
+            Text("\(count)").foregroundStyle(.secondary).monospacedDigit()
+        }
+        .font(.subheadline.weight(.semibold))
+        .textCase(nil)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(names[r]), \(count) Aufgaben")
+    }
+
+    static func row(_ r: Int) -> some View {
+        ZStack {
+            #if os(iOS)
+            Color(uiColor: .secondarySystemGroupedBackground)
+            #else
+            Color(nsColor: .controlBackgroundColor)
+            #endif
+            pure[r].opacity(r == 0 ? 0.14 : 0.11)
+        }
     }
 }
