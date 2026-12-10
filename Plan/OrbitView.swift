@@ -111,6 +111,9 @@ struct OrbitPane: View {
     @State private var frame = OrbitFrame()
     @AppStorage("pausedUID") private var pausedUID = ""
     @AppStorage("pausedSeconds") private var pausedSeconds = 0.0
+    /// the task pulled into the sun, per area (Stefan, 10.12.2026)
+    @AppStorage("sunArbeit") private var sunArbeit = ""
+    @AppStorage("sunPrivat") private var sunPrivat = ""
     @State private var hoverID: String?
     @State private var sliderHours: Double = 0
     @State private var lift: LiftState?
@@ -288,9 +291,21 @@ struct OrbitPane: View {
     private func hintChip(for l: LiftState) -> some View {
         let target = targetRing(l.loc)
         let current = ringOf(l.id)
+        if overSun(l.loc), l.id != frame.sunID {
+            return AnyView(HStack(spacing: 8) {
+                Circle().fill(O.color[current]).frame(width: 10, height: 10)
+                Image(systemName: "arrow.right").font(.caption.weight(.bold))
+                Image(systemName: "sun.max.fill").foregroundStyle(Theme.sun).shadow(color: Theme.sun, radius: 5)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Loslassen: in die Sonne, diese Aufgabe zuerst")
+            .font(.footnote.weight(.semibold)).foregroundStyle(.white)
+            .padding(.horizontal, 14).padding(.vertical, 8)
+            .timerBackground())
+        }
         // no words for the orbits (Stefan, 9.12.2026): from-colour → to-colour; the target orbit itself lights up
-        let msg = target == current ? "Auf eine andere Bahn ziehen" : "Loslassen: auf \(O.orbitName[target])"
-        return HStack(spacing: 8) {
+        let msg = target == current ? "Auf eine andere Bahn oder in die Sonne ziehen" : "Loslassen: auf \(O.orbitName[target])"
+        return AnyView(HStack(spacing: 8) {
             Circle().fill(O.color[current]).frame(width: 10, height: 10)
             Image(systemName: "arrow.right").font(.caption.weight(.bold)).opacity(target == current ? 0.35 : 1)
             Circle().fill(O.color[target]).frame(width: 14, height: 14)
@@ -302,7 +317,7 @@ struct OrbitPane: View {
         .font(.footnote.weight(.semibold)).foregroundStyle(.white)
         .padding(.horizontal, 14).padding(.vertical, 8)
         .timerBackground()
-        .contentTransition(.opacity)
+        .contentTransition(.opacity))
     }
 
     private func add() {
@@ -333,7 +348,7 @@ struct OrbitPane: View {
         let target = lift.map { targetRing($0.loc) }
         return ZStack(alignment: .topLeading) {
             ForEach(1..<4, id: \.self) { k in orbit(k, c: c, s: s, lit: target == k) }
-            sunView(sun, c: c, s: s, lit: target == 0, t: t)
+            sunView(sun, c: c, s: s, lit: target == 0 || (lift.map { overSun($0.loc) && $0.id != sun?.id } ?? false), t: t)
             ForEach(lay.planets) { p in planetView(p, dim: lift != nil && lift?.id != p.id) }
             ForEach(lay.planets.filter { $0.label != nil }) { p in labelView(p, dim: lift != nil) }
             if let l = lift { liftedView(l) }
@@ -352,7 +367,27 @@ struct OrbitPane: View {
     }
 
     private func sunItem(_ items: [RadarItem]) -> RadarItem? {
-        items.first { $0.running } ?? items.first { $0.id == pausedUID } ?? items.first { $0.ring == 0 }
+        let chosen = area == .arbeit ? sunArbeit : sunPrivat
+        return items.first { $0.running } ?? items.first { $0.id == chosen && $0.ring == 0 }
+            ?? items.first { $0.id == pausedUID } ?? items.first { $0.ring == 0 }
+    }
+
+    /// Pulled into the sun (Stefan, 10.12.2026): this task becomes the sun, the one before goes
+    /// onto the yellow ring; its stopwatch, if running, is paused.
+    private func makeSun(_ uid: String) {
+        let prev = frame.sunID
+        if let p = prev, let pt = tasks.first(where: { $0.uid == p }) {
+            if pt.timerStart != nil { Actions.pauseTimer(pt, in: ctx) }
+            if pt.due == nil, ringOf(p) != 0 { moveToRing(p, ring: 0, tasks: tasks) }
+        }
+        moveToRing(uid, ring: 0, tasks: tasks)
+        if area == .arbeit { sunArbeit = uid } else { sunPrivat = uid }
+        try? ctx.save()
+    }
+
+    /// over the sun disc itself (not only inside the yellow ring)
+    private func overSun(_ p: CGPoint) -> Bool {
+        hypot(p.x - frame.c.x, p.y - frame.c.y) / frame.s < O.sunR - 8
     }
 
     private struct Layout { var planets: [Planet]; var more: [Int: Int] }
@@ -671,7 +706,10 @@ struct OrbitPane: View {
                 }
             }
             .onEnded { v in
-                if let l = lift {
+                if let l = lift, overSun(v.location), l.id != frame.sunID {
+                    withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) { makeSun(l.id) }
+                    drops += 1
+                } else if let l = lift {
                     let r = targetRing(v.location)
                     if r != ringOf(l.id) {
                         withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) { moveToRing(l.id, ring: r, tasks: tasks) }

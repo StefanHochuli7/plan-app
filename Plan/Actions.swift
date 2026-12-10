@@ -129,6 +129,8 @@ enum Actions {
             t.timerStart = Date().addingTimeInterval(-min(carry, 59))
         }
         FocusActivity.pausedUID = nil
+        // the started task is the sun (a task pulled into the sun earlier no longer comes first)
+        UserDefaults.standard.set(t.uid, forKey: t.area == .arbeit ? "sunArbeit" : "sunPrivat")
         FocusActivity.refresh(ctx)
     }
 

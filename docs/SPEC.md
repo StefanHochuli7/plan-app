@@ -143,12 +143,13 @@ Datei `Plan/OrbitView.swift`. Gilt für iPhone, iPad und Mac. Was auf iPad und M
 ### Bild
 
 - Nachthimmel: radialer Verlauf in Tinte mit 70 festen Sternen (Seed 7, flackern nicht). Die Ansicht ist immer dunkel.
-- In der Mitte steht die **Sonne** (Radius 48 pt). Sie zeigt die laufende Aufgabe, sonst die pausierte (mit ⏸ und eingefrorener Zeit, gedämpft), sonst die erste der Bahn 0. Die Zeit in der Sonne ist die **Gesamtzeit der Aufgabe** (gebuchte Minuten plus laufende Runde), dieselbe Zahl wie in den Details und auf dem Sperrbildschirm.
+- In der Mitte steht die **Sonne** (Radius 48 pt). Sie zeigt die laufende Aufgabe, sonst die in die Sonne gezogene (pro Bereich gemerkt, `@AppStorage` «sunArbeit»/«sunPrivat», nur solange sie auf Bahn 0 ist), sonst die pausierte (mit ⏸ und eingefrorener Zeit, gedämpft), sonst die erste der Bahn 0. Wer die Stoppuhr startet, wird ebenfalls zur gemerkten Sonne (`Actions.startTimer`). Die Zeit in der Sonne ist die **Gesamtzeit der Aufgabe** (gebuchte Minuten plus laufende Runde), dieselbe Zahl wie in den Details und auf dem Sperrbildschirm.
   - Titel bis 2 Zeilen, darunter die laufende Zeit oder die Uhrzeit.
   - Ohne Aufgabe steht dort «Frei».
 - **Gelber Ring um die Sonne (Bahn 0):** ein Kreis (nicht gestaucht) mit Radius 62 pt, gestrichelt (2.5/4), Sonnengelb mit Deckkraft 0.5; beim Ziehen darüber durchgezogen, 2 pt, mit Schein.
   - Die übrigen Einträge der Bahn 0 (alle ausser dem in der Sonne) kreisen darauf als Planeten in Sonnengelb (8 pt), gleichmässig verteilt, im Uhrzeigersinn, 240 s pro Umlauf, Startwinkel 0.5 (Stefan, 9.12.2026). Auch datierte Einträge der Bahn 0 laufen auf diesem Ring (weisser Rand), nicht auf ihrem Zeit-Radius.
-  - Beschriftung, Antippen, Halten und Ziehen wie bei den anderen Planeten. Ziehen in die Sonne oder auf den gelben Ring legt die Aufgabe auf Bahn 0.
+  - Beschriftung, Antippen, Halten und Ziehen wie bei den anderen Planeten. Ziehen auf den gelben Ring legt die Aufgabe auf Bahn 0.
+  - **In die Sonne ziehen** (Stefan, 10.12.2026; `makeSun`): Loslassen auf der Sonnenscheibe (Abstand zur Mitte < 40 pt × Massstab, also Sonnenradius − 8) macht die Aufgabe zur Sonne, auch von einer anderen Bahn aus (sie kommt auf Bahn 0). Die bisherige Sonnenaufgabe wandert auf den gelben Ring (undatiert: auf Bahn 0 gelegt; datiert bleibt sie, wo ihr Datum sie hinlegt). Lief ihre Stoppuhr, wird sie in diesem Moment pausiert (`Actions.pauseTimer`: Zeit gebucht, Details zeigen ⏹ und ▶). Haptik Erfolg, Federanimation. Während des Ziehens über der Sonne leuchtet der gelbe Ring, der Hinweis zeigt Farbpunkt → `sun.max.fill` (VoiceOver: «Loslassen: in die Sonne, diese Aufgabe zuerst»). Ziehen der Sonnenaufgabe selbst auf die Sonne ändert nichts.
   - Höchstens 8 auf dem Ring; der Rest erscheint als Chip «● + n» unten wie bei den anderen Bahnen. Der frühere Chip «+ n» unter der Sonne entfällt.
 - **Drei Bahnen** als Ellipsen (Radien x 96 / 140 / 184 pt bei 400 pt Breite):
   - Höhe = 0.78 × Breite, auf hohen Bildschirmen bis 0.98.
@@ -180,7 +181,8 @@ Datei `Plan/OrbitView.swift`. Gilt für iPhone, iPad und Mac. Was auf iPad und M
 |---|---|
 | Kurz tippen (< 0.35 s, < 8 pt bewegt) auf Planet, Titel oder Sonne | Details öffnen |
 | 0.4 s stillhalten auf Planet ohne Datum | Planet hebt sich (Haptik mittel), Titel schwebt darüber, die Zielbahn leuchtet, unten Hinweis «Farbe → Farbe» |
-| Loslassen auf anderer Bahn | Aufgabe wechselt die Bahn (Haptik Erfolg). Innerhalb der Sonne gilt Bahn 0 |
+| Loslassen auf anderer Bahn | Aufgabe wechselt die Bahn (Haptik Erfolg). Innerhalb des gelben Rings gilt Bahn 0 |
+| Loslassen auf der Sonnenscheibe | Aufgabe wird die Sonne; die bisherige wandert auf den gelben Ring, ihre laufende Stoppuhr pausiert |
 | Halten auf Aufgabe mit Datum | Haptik Warnung und Hinweis «Aufgaben mit Datum wandern von selbst» (2 s) |
 | Zwei Finger drehen | Zeitvorschau: Eine Umdrehung entspricht einer Woche voraus, Chip «Vorschau: in n Std / Tagen». Beim Loslassen federt die Zeit zurück |
 
