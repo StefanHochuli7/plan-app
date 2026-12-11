@@ -455,3 +455,36 @@ Auch auf Mac und iPad ist der Kreis der Orbit aus Abschnitt 6 (seit 9.12.2026; d
 4. Aufgabenliste: volle Farbbänder ohne Titel und Anzahl, halten und ziehen innerhalb und zwischen Bändern.
 5. Farbwahl beim Eintrag und in den Details mit vier Punkten. Standard ist aussen, bei Datum ausgegraut.
 6. Ich (Claude) baue und prüfe; Stefan testet. Kein Homebrew, kein XcodeGen. Die Mac-App startet Stefan selbst. Commits bleiben lokal, Stefan pusht mit GitHub Desktop. Nur Geprüftes behaupten.
+
+## 16. Windows: Web-App mit iCloud (Ordner `web/`)
+
+Stand 11.12.2026. Plan für Stefans Windows-PC als Web-App, die Edge als App installiert. Sie liest und schreibt **dieselben iCloud-Datensätze** wie iPhone und Mac; es gibt keinen eigenen Server.
+
+**Technik**
+- Reines HTML/CSS/JavaScript ohne Build und ohne Fremdbibliotheken, ausser Apples CloudKit JS (`https://cdn.apple-cloudkit.com/ck/2/cloudkit.js`).
+- Dateien: `index.html`, `style.css`, `model.js` (Logik aus `Day.swift`, `CirclePane.swift`, `Actions.swift` übertragen: Tage, Kürzel, `radarRho`, `radarAngle` FNV-1a, Bahnen), `codec.js` (Bytes-Felder), `cloud.js` (iCloud), `app.js` (Oberfläche), `config.js` (Container, Umgebung, API-Schlüssel), `manifest.webmanifest`, `sw.js` (leitet nur weiter, speichert nichts), `icon-192.png`, `icon-512.png` (vier Ringe Tinte, Beere, Glut, Sonne auf Papier).
+- `config.js`: Container `iCloud.ch.stefanhochuli.plan`, Umgebung `development` (wie die Apps, Abschnitt Sync), `apiToken` aus der CloudKit-Konsole (Tokens & Keys → New API Token). Ohne Schlüssel zeigt die Seite «Noch nicht eingerichtet».
+- Anmeldung: Apple-ID über den Knopf von CloudKit JS (`persist: true`). Laut Apple gilt die Anmeldung 30 Minuten, mit «Angemeldet bleiben» 2 Wochen.
+- Eigene https-Seite nötig, weil Claude-Artifacts keine fremden Server erreichen dürfen.
+- Adresse: GitHub Pages aus dem öffentlichen Repo `plan-web` (Stefan, 11.12.2026), Zweig `claude/project-thread-f82835`: `https://stefanhochuli7.github.io/plan-web/`. `plan-web` ist nur die veröffentlichte Kopie von `web/` (plus `README.md`, `.nojekyll`); Quelle bleibt `plan-app/web`. **[ungeprüft]** Pages noch nicht eingeschaltet.
+
+**Abbildung SwiftData → CloudKit** (Apple: «Reading CloudKit Records for Core Data»)
+- Private Datenbank, Zone `com.apple.coredata.cloudkit.zone`, Datensatztyp `CD_PlanTask`, `CD_Appointment`, `CD_TimeEntry`, `CD_SavedView`; Feld `CD_<Eigenschaft>`, dazu `CD_entityName` = Klassenname.
+- Typen: String → STRING, Int → INT64, Bool → INT64 (0/1), Double → DOUBLE, Date → TIMESTAMP (ms), `[String]`, `[Step]`, `RepeatRule?` → BYTES.
+- Neue Datensätze: Name = neue UUID in Grossbuchstaben.
+- Ändern mit `replace` und `recordChangeTag` (ganzer Datensatz; nicht gesetzte Felder werden leer, so lassen sich Datum, Platz usw. löschen). Unbekannte Felder werden unverändert mitgeschickt. Bei Konflikt: Fassung vom Server übernehmen, eigene Änderung nochmals anwenden.
+- Bytes-Felder: Der Leser versteht binäre Property-Lists (auch NSKeyedArchiver) und JSON. **Geschrieben** werden Labels, Schritte und Wiederholung nur, wenn alle gelesenen Werte JSON oder alle einfache bplist sind; sonst bleiben diese Felder unverändert und neue Aufgaben bekommen die Bytes eines leeren Werts aus Stefans Daten. Labels und Wiederholung aus der Eingabe bleiben dann im Titel stehen (Hinweis). Die erledigte Kopie einer Wiederholung übernimmt die Bytes des Originals. **[ungeprüft]** gegen echte Daten; das Format wird auf dem Mac nachgewiesen. Anzeige unter «Technik» unten rechts.
+- Abgleich: `fetchRecordZoneChanges` mit Sync-Token beim Start, alle 20 s solange sichtbar, bei Fokus. Zwischenspeicher in `localStorage` (`plan.cloud.development`) nur für schnellen Start. Schreiben 0.5 s nach der letzten Änderung, gebündelt.
+
+**Oberfläche** (wie Mac, Abschnitte Orbit, Aufgaben, Details)
+- Links der Orbit (Nachthimmel, immer dunkel), rechts eine Spalte `clamp(320px, 30vw, 420px)` mit Segment «Aufgaben | Erledigt», Suche und Farbbändern; unten Status und «Technik» (zeigt Umgebung, Anzahl Aufgaben/Termine/Zeiten, Aufgaben je Bereich, Format der Bytes-Felder). Die Spalte ist so hoch wie das Fenster, nur die Liste scrollt (behoben 11.12.2026: bei vielen Aufgaben wuchs die Spalte über das Fenster, Liste und «Technik» waren nicht erreichbar). Unter 820 px Breite untereinander.
+- Orbit: Werte wie Mac (Bahnradien 62/96/140/184, Sonne 48, Massstab bis 2.2, Stauchung 0.78, Umlaufzeiten, gegenläufig, 70 Sterne Seed 7, höchstens 8/10/14/18 Planeten, Rest «+ n»). Titel 13 px, höchstens 200 px breit; jede Beschriftung behält ihre Seite, solange sie frei ist (ohne Einblenden).
+- Maus: Klick öffnet Details; Ziehen > 4 px hebt einen Planeten ohne Datum an (Zielbahn leuchtet, Hinweis «Farbpunkt → Farbpunkt» bzw. ☀︎), Loslassen auf anderer Bahn wechselt die Bahn, auf der Sonne (Abstand < 40 × Massstab) wird die Aufgabe zur Sonne (bisherige: Stoppuhr pausiert, auf Bahn 0). Aufgaben mit Datum: Hinweis «Aufgaben mit Datum wandern von selbst». Hover: Planet 1.7-mal, Titel weiss und unterstrichen.
+- Kopf-Kapsel: Bereich über Datum, Klick schaltet Arbeit/Privat. Start-Bereich nach Uhr (werktags 7–18 Uhr Arbeit), danach gemerkt.
+- Eingabe «Was geht dir durch den Kopf?» mit ✦, Kürzel wie Abschnitt Kürzel, Farbpunkte beim Fokus, Enter schickt ab, Strg+N setzt den Cursor ins Feld.
+- Liste: Bänder in voller Bahnfarbe ohne Titel, Irgendwann darunter. Ziehen (HTML Drag-and-drop) innerhalb und zwischen Bändern und nach Irgendwann wie Mac; `order` im Zielband 0, 1, 2 … Haken, «!!!», Metazeile, @Labels, ⏱ und ◉.
+- Details als Leiste rechts (Esc oder «Fertig» schliesst): Titel, Notizen zuklappbar, Farbpunkte, «Als erledigt markieren» / «Wieder öffnen», Stoppuhr (Start, Pause, Weiter, Stopp; Pause in `localStorage`, je Gerät), Priorität, Datum, Uhrzeit, Spätestens, Wiederholung (nur Anzeige), Labels und Schritte (nur Anzeige), Geschätzt, Gebraucht, Nachtragen, Irgendwann / In den Kreis, Verschieben, Nach Arbeit/Privat, Löschen. Termine: Titel, Notizen, Tag, Beginn, Dauer, Bereich, Löschen.
+- Hinweis «Erledigt: … Rückgängig» 6 s.
+- Fehlt gegenüber Mac: Heute (Tagesplan), Zeit-Auswertung, gespeicherte Ansichten und Filtermenü, neue Termine, Erinnerungen, Zeit-Regler, Bearbeiten von Labels, Schritten und Wiederholung.
+- Testmodus `?demo`: Beispieldaten nur im Fenster, ohne iCloud.
+- Geprüft 11.12.2026 in Chromium (Playwright) mit Testdaten und nachgebildetem CloudKit JS: Zeichnen, Eingabe, Details, Stoppuhr, Ziehen im Orbit (Bahn, Sonne, Datum abgewiesen), Ziehen in der Liste, Erledigt/Rückgängig, Wiederholung, gesendete Felder. **[ungeprüft]** mit echtem iCloud, Anmeldung, Edge-Installation.
