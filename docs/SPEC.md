@@ -465,7 +465,8 @@ Stand 11.12.2026. Plan für Stefans Windows-PC als Web-App, die Edge als App ins
 - Dateien: `index.html`, `style.css`, `model.js` (Logik aus `Day.swift`, `CirclePane.swift`, `Actions.swift` übertragen: Tage, Kürzel, `radarRho`, `radarAngle` FNV-1a, Bahnen), `codec.js` (Bytes-Felder), `cloud.js` (iCloud), `app.js` (Oberfläche), `config.js` (Container, Umgebung, API-Schlüssel), `manifest.webmanifest`, `sw.js` (leitet nur weiter, speichert nichts), `icon-192.png`, `icon-512.png` (vier Ringe Tinte, Beere, Glut, Sonne auf Papier).
 - `config.js`: Container `iCloud.ch.stefanhochuli.plan`, Umgebung `development` (wie die Apps, Abschnitt Sync), `apiToken` aus der CloudKit-Konsole (Tokens & Keys → New API Token). Ohne Schlüssel zeigt die Seite «Noch nicht eingerichtet».
 - Anmeldung: Apple-ID über den Knopf von CloudKit JS (`persist: true`). Laut Apple gilt die Anmeldung 30 Minuten, mit «Angemeldet bleiben» 2 Wochen.
-- Adresse: eigene https-Seite nötig, weil Claude-Artifacts keine fremden Server erreichen dürfen. **[offen]** Wo sie liegt (Vorschlag: GitHub Pages).
+- Eigene https-Seite nötig, weil Claude-Artifacts keine fremden Server erreichen dürfen.
+- Adresse: GitHub Pages aus dem öffentlichen Repo `plan-web` (Stefan, 11.12.2026), Zweig `claude/project-thread-f82835`: `https://stefanhochuli7.github.io/plan-web/`. `plan-web` ist nur die veröffentlichte Kopie von `web/` (plus `README.md`, `.nojekyll`); Quelle bleibt `plan-app/web`. **[ungeprüft]** Pages noch nicht eingeschaltet.
 
 **Abbildung SwiftData → CloudKit** (Apple: «Reading CloudKit Records for Core Data»)
 - Private Datenbank, Zone `com.apple.coredata.cloudkit.zone`, Datensatztyp `CD_PlanTask`, `CD_Appointment`, `CD_TimeEntry`, `CD_SavedView`; Feld `CD_<Eigenschaft>`, dazu `CD_entityName` = Klassenname.
